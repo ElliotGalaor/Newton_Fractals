@@ -508,10 +508,15 @@ ECART_RELATIF_MIN = 1e-12
 
 
 def nombre_sci(v, chiffres=17):
-    """Écriture scientifique compacte : 1.25e-10, -2e0, 3.0517578125e-5."""
+    """Nombre compact avec au plus « chiffres » chiffres significatifs : écriture décimale
+    quand elle est courte (-2, 0.5, -0.7436447), scientifique sinon (1.25e-10, 3.2e7)."""
     if v == 0:
         return "0"
-    mantisse, exposant = f"{v:.{chiffres - 1}e}".split("e")
+    # (à 17 chiffres, repr donne l'écriture la plus courte qui redonne exactement le même nombre)
+    texte = repr(float(v)) if chiffres >= 17 else f"{v:.{chiffres}g}"
+    if "e" not in texte:
+        return texte[:-2] if texte.endswith(".0") else texte
+    mantisse, exposant = texte.split("e")
     if "." in mantisse:
         mantisse = mantisse.rstrip("0").rstrip(".")
     return f"{mantisse}e{int(exposant)}"
