@@ -119,7 +119,25 @@ class AxeReel(pg.AxisItem):
 def etiquette(texte, nom):
     w = QtWidgets.QLabel(texte)
     w.setObjectName(nom)
+    if nom in ("ligne1", "infos"):
+        w.setWordWrap(True)   # (sinon un long sous-titre impose sa largeur à toute la fenêtre)
     return w
+
+
+class PanneauLateral(QtWidgets.QFrame):
+    """Panneau de droite des pages : 410 px de large quand la place le permet,
+    jusqu'à 320 px sur un petit écran (au lieu d'une largeur fixe)."""
+    LARGEUR, LARGEUR_MIN = 410, 320
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("panneau")
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(self.LARGEUR_MIN)
+        self.setMaximumWidth(self.LARGEUR)
+
+    def sizeHint(self):
+        return QtCore.QSize(self.LARGEUR, super().sizeHint().height())
 
 
 class VueFractale(QtWidgets.QWidget):
@@ -130,6 +148,8 @@ class VueFractale(QtWidgets.QWidget):
     les textes (entete, legende_html, texte_survol) et les valeurs par défaut."""
 
     NOM = ""
+    MESSAGE_STATUT = ("Survolez l'image pour voir les coordonnées et la valeur calculée   ·   "
+                      "molette : zoom   ·   glisser : déplacer   ·   H : revenir à l'image calculée")
     FICHIER_BINAIRE = ""
     FICHIER_PARAMETRES = ""
     CHAMPS = nc.CHAMPS_FENETRE
@@ -173,7 +193,7 @@ class VueFractale(QtWidgets.QWidget):
             self.afficher_resultat(donnees, self.p)
             self.statut("Résultat précédent chargé.")
         elif not self.executable:
-            self.statut("Programme C++ introuvable : compile-le (make) ou passe --exe au script.", ERREUR)
+            self.statut(nc.message_moteur_introuvable(), ERREUR)
 
     def showEvent(self, evenement):
         super().showEvent(evenement)
@@ -315,12 +335,10 @@ class VueFractale(QtWidgets.QWidget):
         return grille
 
     def construire_panneau(self):
-        panneau = QtWidgets.QFrame()
-        panneau.setObjectName("panneau")
-        panneau.setFixedWidth(410)
+        panneau = PanneauLateral()
         externe = QtWidgets.QVBoxLayout(panneau)
         externe.setContentsMargins(2, 2, 2, 2)
-        defilement = QtWidgets.QScrollArea()     # au cas où l'écran serait trop petit
+        defilement = self.defilement_panneau = QtWidgets.QScrollArea()   # au cas où l'écran serait trop petit
         defilement.setWidgetResizable(True)
         defilement.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         contenu = QtWidgets.QWidget()
@@ -357,7 +375,7 @@ class VueFractale(QtWidgets.QWidget):
         v.addSpacing(6)
         self.bouton_calcul = QtWidgets.QPushButton("Calculer")
         self.bouton_calcul.setObjectName("principal")
-        self.bouton_calcul.clicked.connect(self.calculer)
+        self.bouton_calcul.clicked.connect(self.calculer_ou_arreter)
         v.addWidget(self.bouton_calcul)
 
         self.label_statut = QtWidgets.QLabel("")
@@ -372,6 +390,9 @@ class VueFractale(QtWidgets.QWidget):
     def statut(self, texte, couleur=TEXTE_DOUX):
         self.label_statut.setText(texte)
         self.label_statut.setStyleSheet(f"color: {couleur};")
+        if texte and hasattr(self, "defilement_panneau"):
+            # (sur un petit écran, le message serait sinon sous le bas du panneau)
+            QtCore.QTimer.singleShot(0, lambda: self.defilement_panneau.ensureWidgetVisible(self.label_statut))
 
     def remplir(self, valeurs):
         for cle, texte in nc.textes_champs(valeurs).items():
@@ -406,12 +427,33 @@ class VueFractale(QtWidgets.QWidget):
     def valeurs_defaut(self):
         self.remplir(self.DEFAUTS)
         self.valeurs_defaut_specifiques()
-        self.statut("Valeurs par défaut remises : appuie sur Entrée ou clique sur Calculer.")
+        self.statut("Valeurs par défaut remises : appuyez sur Entrée ou cliquez sur Calculer.")
 
     # -- Calcul ----------------------------------------------------------------
+    TEXTE_CALCULER, TEXTE_ARRETER = "Calculer", "Arrêter le calcul"
+
+    def calcul_actif(self):
+        return self.processus.state() != QtCore.QProcess.ProcessState.NotRunning
+
+    def calculer_ou_arreter(self):
+        if self.calcul_actif():
+            self.arreter()
+        else:
+            self.calculer()
+
+    def arreter(self):
+        """Interrompt le calcul en cours (et oublie celui qui attendait son tour)."""
+        self.en_attente = None
+        if self.calcul_actif():
+            self.arret_demande = True
+            self.processus.kill()
+
+    def bouton_pret(self):
+        self.bouton_calcul.setText(self.TEXTE_CALCULER)
+
     def calculer(self):
         if not self.executable:
-            self.statut("Programme C++ introuvable : compile-le (make) ou passe --exe au script.", ERREUR)
+            self.statut(nc.message_moteur_introuvable(), ERREUR)
             return
         try:
             p = self.lire_champs()
@@ -425,12 +467,19 @@ class VueFractale(QtWidgets.QWidget):
             self.en_attente = p   # sera lancé dès la fin du calcul en cours (la dernière demande gagne)
             return
         self.calcul_en_cours = p
+        self.arret_demande = False
         self.debut = time.perf_counter()
-        self.statut("Calcul en cours…", ACCENT)
+        self.statut("Calcul en cours…   (« Arrêter le calcul » pour l'interrompre)", ACCENT)
+        self.bouton_calcul.setText(self.TEXTE_ARRETER)
         self.processus.start(self.executable, self.prefixe_args + self.arguments(p))
 
     def calcul_termine(self, code, etat):
         p, self.calcul_en_cours = self.calcul_en_cours, None
+        self.bouton_pret()
+        if getattr(self, "arret_demande", False):
+            self.arret_demande = False
+            self.statut("Calcul arrêté.")
+            return
         if etat != QtCore.QProcess.ExitStatus.NormalExit or code != 0:
             sortie = bytes(self.processus.readAllStandardError()).decode(errors="replace").strip()
             premiere = sortie.splitlines()[0] if sortie else f"code {code}"
@@ -458,7 +507,8 @@ class VueFractale(QtWidgets.QWidget):
         # (si le programme démarre puis échoue, c'est calcul_termine qui s'en occupe)
         if erreur == QtCore.QProcess.ProcessError.FailedToStart:
             self.calcul_en_cours = self.en_attente = None
-            self.statut(f"Impossible de lancer le programme C++ :\n{self.processus.errorString()}", ERREUR)
+            self.bouton_pret()
+            self.statut(nc.message_moteur_bloque(self.executable), ERREUR)
 
     def vue_changee_a_la_main(self, *_):
         if self.case_auto.isChecked() and self.donnees is not None:
@@ -484,7 +534,7 @@ class VueFractale(QtWidgets.QWidget):
     def recalculer_vue(self, auto=False):
         """Recalcule en pleine résolution la zone affichée (après un zoom ou un déplacement)."""
         if self.donnees is None:
-            self.statut("Lance d'abord un calcul.")
+            self.statut("Lancez d'abord un calcul.")
             return
         x0, x1, y0, y1 = self.bornes_vue()
         if nc.ecart_trop_petit(x0, x1) or nc.ecart_trop_petit(y0, y1):

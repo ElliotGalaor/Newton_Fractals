@@ -8,6 +8,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:   # (appelé par release.yml avant de publier une version)
 
 permissions:
   contents: read

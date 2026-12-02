@@ -77,7 +77,8 @@ def test_limite_de_zoom():
 
 
 @pytest.mark.parametrize("v, ecart, attendu", [(0.5, 0.5, "0.5"), (-1.25, 0.25, "-1.25"), (2, 1, "2"),
-                                               (0, 0.5, "0"), (0.11612, 1e-5, "1.1612e-1")])
+                                               (0, 0.5, "0"), (0.11612, 1e-5, "0.11612"),
+                                               (1.5e-9, 1e-12, "1.5e-9")])
 def test_graduations(v, ecart, attendu):
     assert nc.etiquette_axe(v, ecart) == attendu
 
@@ -148,3 +149,16 @@ def test_coefficient_infini_refuse(texte, message):
         nc.lire_polynome(texte)
     with pytest.raises(ValueError, match="trop grand"):
         nc.lire_racines("1e400 ; 1")
+
+
+@pytest.mark.parametrize("v, attendu", [(-2.0, "-2"), (2.5, "2.5"), (-0.5, "-0.5"), (1e-10, "1e-10"),
+                                        (123456789.0, "123456789"), (3.2e20, "3.2e20"), (1e-5, "1e-5")])
+def test_ecriture_decimale_quand_elle_est_courte(v, attendu):
+    assert nc.nombre_sci(v) == attendu
+    assert float(nc.nombre_sci(v)) == v
+
+
+@pytest.mark.parametrize("texte, coefs", [("z²-1", [1, 0, -1]), ("z^2 + 1,5", [1, 0, 1.5]),
+                                          ("2,5z³ − z", [2.5, 0, -1, 0])])
+def test_polynome_ecritures_courantes(texte, coefs):
+    np.testing.assert_allclose(nc.lire_polynome(texte)[0], coefs)

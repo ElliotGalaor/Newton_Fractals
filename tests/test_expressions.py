@@ -98,7 +98,7 @@ def test_equations_refusees_sans_l_option():
 @pytest.mark.parametrize("texte, message", [
     ("x = = 2", "un seul signe"),
     ("x^2 + y^2 =", "il manque un membre"),
-    ("x + y", "écris-la avec ="),
+    ("x + y", "écrivez-la avec ="),
 ])
 def test_erreurs_d_equations(texte, message):
     with pytest.raises(ValueError, match=message):
@@ -196,3 +196,23 @@ def test_poles_ne_sont_pas_des_courbes(texte, zeros):
     s = ex.segments_implicites(ex.lire(texte, ("x",), equations=True), -6, 6, -4, 4, 480, 320, {})
     trouves = np.unique(np.round(s[..., 0], 1))
     np.testing.assert_allclose(trouves, np.round(zeros, 1))
+
+
+def test_nom_inconnu_tres_long_abrege():
+    with pytest.raises(ValueError) as erreur:
+        ex.lire("a" * 300, ("x",))
+    assert len(str(erreur.value)) < 160
+
+
+@pytest.mark.parametrize("texte, attendu", [("1,5x", 1.5 * X), ("sin^2(x)", np.sin(X) ** 2),
+                                            ("cos^2(2x + 1)", np.cos(2 * X + 1) ** 2), ("x¹⁰", X ** 10)])
+def test_saisies_tolerees(texte, attendu):
+    np.testing.assert_allclose(valeurs(texte), attendu)
+
+
+@pytest.mark.parametrize("texte, message", [("atan2(x)", "fonction inconnue"), ("3.5.2 x", "deux nombres"),
+                                            ("1 000", "deux nombres"), ("PI x", "minuscules"),
+                                            ("y = x = 2", "un seul signe =")])
+def test_saisies_ambigues_signalees(texte, message):
+    with pytest.raises(ValueError, match=message):
+        ex.lire(texte, ("x",), equations=True)

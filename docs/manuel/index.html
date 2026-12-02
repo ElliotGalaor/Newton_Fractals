@@ -77,7 +77,7 @@
 <p>Newton Fractals réunit quatre outils de visualisation, accessibles depuis une page d'accueil :</p>
 <div class="cartes">
   <div class="carte"><b>Fractales de Newton</b>Les bassins d'attraction de la méthode de Newton pour n'importe quel polynôme.</div>
-  <div class="carte"><b>Ensemble de Mandelbrot</b>Exploration jusqu'à un zoom de 10⁻¹³, palettes de couleurs, lieux célèbres.</div>
+  <div class="carte"><b>Ensemble de Mandelbrot</b>Exploration jusqu'à un zoom de 10⁻¹², palettes de couleurs, lieux célèbres.</div>
   <div class="carte"><b>Graphes 2D</b>Courbes y = f(x) et équations en x et y, comme un cercle, avec curseurs animés.</div>
   <div class="carte"><b>Surfaces 3D</b>Surfaces z = f(x, y) et équations en x, y et z, comme une sphère, en 3D éclairée.</div>
 </div>
@@ -103,9 +103,12 @@ avec les droits administrateur).</p>
 
 <h3>Installation sans interface</h3>
 <p>Pour un déploiement automatisé, l'installateur accepte les options habituelles d'Inno Setup :</p>
-<pre><code>NewtonFractals-Setup-1.1.0.exe /VERYSILENT /CURRENTUSER     (pour votre compte)
-NewtonFractals-Setup-1.1.0.exe /VERYSILENT /ALLUSERS        (pour tous, en administrateur)
-NewtonFractals-Setup-1.1.0.exe /VERYSILENT /DIR="D:\Outils\Newton Fractals"</code></pre>
+<pre><code>.\NewtonFractals-Setup-1.1.0.exe /VERYSILENT /CURRENTUSER</code></pre>
+<pre><code>.\NewtonFractals-Setup-1.1.0.exe /VERYSILENT /ALLUSERS</code></pre>
+<pre><code>.\NewtonFractals-Setup-1.1.0.exe /VERYSILENT /DIR="D:\Outils\Newton Fractals"</code></pre>
+<p>Dans PowerShell, depuis le dossier de l'installateur : la première commande installe pour votre
+compte, la deuxième pour tous les utilisateurs (PowerShell lancé en administrateur), la troisième
+dans le dossier choisi.</p>
 
 <h2 id="demarrage">Premier lancement</h2>
 <figure>
@@ -145,7 +148,8 @@ et la part de l'image qu'occupe son bassin.</p>
   <tr><td>Itérations max</td><td>Au-delà, le point est déclaré non convergent.</td></tr>
 </table>
 <p>Boutons : <b>Calculer</b>, <b>Recalculer la vue affichée</b>, <b>Pixels carrés</b> (ajuste la hauteur),
-<b>Par défaut</b>, <b>Export PNG</b>.</p>
+<b>Par défaut</b>, <b>Export PNG</b>. Pendant un calcul, <b>Calculer</b> devient <b>Arrêter le calcul</b> :
+utile si vous avez demandé une très grande image ou beaucoup d'itérations.</p>
 <h3>Naviguer</h3>
 <p>Molette pour zoomer autour du curseur, glisser pour se déplacer. Avec <b>Recalcul automatique</b>
 (coché par défaut), la zone visible est recalculée en pleine résolution dès que vous arrêtez de bouger :
@@ -167,7 +171,7 @@ La navigation est la même que pour les fractales de Newton, avec en plus :</p>
   <li><b>Couleurs</b> : six palettes, densité et décalage des couleurs. Ces réglages s'appliquent
     instantanément, sans recalcul.</li>
 </ul>
-<p>Le zoom s'arrête vers 10⁻¹³ fois la taille des coordonnées : au-delà, la précision des nombres de
+<p>Le zoom s'arrête vers 10⁻¹² fois la taille des coordonnées : au-delà, la précision des nombres de
 l'ordinateur ne distingue plus deux pixels voisins.</p>
 
 <h2 id="graphes2d">Graphes 2D</h2>
@@ -182,10 +186,12 @@ une erreur de syntaxe s'affiche sous la formule.</p>
   <li><b>Équations en x et y</b> : <code>x^2 + y^2 = 4</code> (cercle), <code>x^2/9 + y^2/4 = 1</code> (ellipse),
     <code>y^2 = x^3 - x</code>, <code>x = 2</code>.</li>
   <li><b>Paramètres</b> : toute autre lettre (<code>a</code>, <code>b</code>, <code>k</code>…) devient un paramètre
-    avec son curseur, que le bouton ▶ anime.</li>
+    avec son curseur, que le bouton ▶ anime. Vous pouvez aussi taper sa valeur dans la case, et le bouton
+    <b>±</b> affiche les bornes du curseur (de −10 à 10 au départ), que vous pouvez changer.</li>
 </ul>
 <p>Molette pour zoomer, glisser pour se déplacer : les courbes sont recalculées et restent nettes.
-Les options affichent les axes, la grille, un repère orthonormé et permettent d'<b>ajuster la vue aux courbes</b>.
+Les options affichent la grille, imposent un repère orthonormé (même échelle sur les deux axes) et
+permettent d'<b>ajuster la vue aux courbes</b> ; les axes passent toujours par l'origine.
 Un point suit la courbe la plus proche de la souris.</p>
 
 <h2 id="surfaces3d">Surfaces 3D</h2>
@@ -209,13 +215,17 @@ par hauteur) et d'afficher le maillage.</p>
 <table>
   <tr><th>Écriture</th><th>Signification</th></tr>
   <tr><td><code>x^2</code>, <code>x**2</code>, <code>x²</code></td><td>puissances</td></tr>
+  <tr><td><code>1,5x</code> ou <code>1.5x</code></td><td>virgule ou point décimal</td></tr>
+  <tr><td><code>sin^2(x)</code></td><td>comme <code>sin(x)^2</code></td></tr>
+  <tr><td><code>f(t) = t^2</code></td><td>la variable déclarée (ici t) joue le rôle de x</td></tr>
+  <tr><td><code>y = sin(x y)</code></td><td>y des deux côtés : tracé comme une équation</td></tr>
   <tr><td><code>2x</code>, <code>x sin(x)</code>, <code>(x-1)(x+1)</code>, <code>2pi x</code></td><td>multiplication implicite</td></tr>
   <tr><td><code>pi</code> ou <code>π</code>, <code>e</code></td><td>constantes</td></tr>
   <tr><td><code>a sin(b x)</code></td><td>paramètres <code>a</code> et <code>b</code> (valeur 1 au départ, de −10 à 10)</td></tr>
   <tr><td><code>i</code> (fractales de Newton)</td><td>unité imaginaire</td></tr>
 </table>
-<p><b>Fonctions disponibles :</b> <code>sin cos tan asin acos atan sinh cosh tanh exp ln log</code> (base 10)
-<code>log2 sqrt cbrt abs floor ceil round sign</code>. Les valeurs hors du domaine de définition
+<p><b>Fonctions disponibles :</b> <code>sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh exp ln log</code>
+(base 10) <code>log10 log2 sqrt cbrt abs floor ceil round sign</code>, et aussi <code>arcsin arccos arctan racine sgn</code>. Les valeurs hors du domaine de définition
 (<code>ln(-1)</code>, <code>1/0</code>…) ne sont simplement pas tracées.</p>
 
 <h2 id="raccourcis">Raccourcis clavier</h2>
@@ -254,13 +264,12 @@ tout effacer.</p>
 avertissement au premier lancement : cliquez sur <b>Informations complémentaires</b>, puis
 <b>Exécuter quand même</b>. Téléchargez toujours l'installateur depuis la page officielle des Releases.</p>
 <div class="alerte"><b>Contrôle intelligent des applications (Windows 11).</b> S'il est activé, ce contrôle bloque
-les programmes non signés sans proposer de les exécuter quand même. Dans ce cas, deux possibilités :
-utiliser l'archive <code>.zip</code> de la release avec Python (voir le
-<a href="https://github.com/ElliotGalaor/Newton_Fractals#readme">README</a>), ou construire le logiciel vous-même
-avec <code>python packaging/construire.py</code> depuis les sources.</div>
+les programmes non signés sans proposer de les exécuter quand même — y compris un exe que vous construiriez
+vous-même à partir des sources. Utilisez alors l'archive <code>.zip</code> de la release avec Python (voir le
+<a href="https://github.com/ElliotGalaor/Newton_Fractals#readme">README</a>).</div>
 
 <h3>Les fractales ne se calculent pas</h3>
-<p>La barre d'état de la page indique l'erreur. Le moteur de calcul est le fichier
+<p>Le message sous le bouton « Calculer » indique l'erreur. Le moteur de calcul est le fichier
 <code>moteur\moteur.exe</code> du dossier d'installation ; la fenêtre <i>Aide › À propos</i> indique s'il a été
 trouvé. Un antivirus peut le mettre en quarantaine : rétablissez-le, ou réinstallez le logiciel.</p>
 

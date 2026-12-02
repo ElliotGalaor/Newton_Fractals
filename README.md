@@ -27,7 +27,7 @@ curves and surfaces in 2D and 3D, the way GeoGebra does.
       (here z⁸ + 15z⁴ − 16), typed as a formula or given by its roots.</td>
     <td width="50%"><img src="docs/images/mandelbrot.jpg" alt="Mandelbrot set"><br>
       <b>Mandelbrot set</b> — Seahorse Valley at ×12 000, smooth colouring, famous places in
-      one click, zoom down to 10⁻¹³.</td>
+      one click, zoom down to 10⁻¹².</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/graphes2d.jpg" alt="2D graphs"><br>
@@ -45,7 +45,7 @@ curves and surfaces in 2D and 3D, the way GeoGebra does.
 |---|---|
 | **High-performance C++** | OpenMP multithreading, flat memory layout, Horner evaluation of p and p′ in one pass, early bailout for the Mandelbrot cardioid — a 1000 × 1000 Newton image in ~25 ms, the full Mandelbrot view in ~12 ms. |
 | **Numerical methods** | Newton's method on arbitrary complex polynomials, robust grouping of multiple roots, smooth (continuous) escape-time colouring. |
-| **Floating-point precision** | Deep zoom down to 10⁻¹³: the view works in recentred coordinates so Qt never loses precision, bounds are written with exactly the digits needed so the view never drifts. |
+| **Floating-point precision** | Deep zoom down to 10⁻¹²: the view works in recentred coordinates so Qt never loses precision, bounds are written with exactly the digits needed so the view never drifts. |
 | **Computational geometry** | Implicit curves with vectorised *marching squares* (pole rejection, saddle cells) and implicit surfaces with *marching cubes*. |
 | **Safe expression parser** | Formulas like `2x sin(x)`, `x² + y² = r²` are parsed into a whitelisted syntax tree and evaluated with numpy — user input is never executed as code. |
 | **Responsive desktop UI** | Qt (PySide6 + pyqtgraph + OpenGL): computation in a background process, automatic recompute after zoom, throttled slider animation, state saved between sessions. |
@@ -120,7 +120,8 @@ The window opens on the home page; `Ctrl+1` … `Ctrl+4` open the four visualiza
 
 - [Installation and Windows build](docs/INSTALLATION.md) — installer, silent install,
   building the `.exe` and the installer yourself.
-- [User manual](docs/manuel/index.html) (French, shipped with the installer).
+- [User manual](docs/manuel/index.html) (French, shipped with the installer and opened with `F1`;
+  on GitHub this link shows the HTML source — open the file locally to read it).
 - The [user guide](docs/GUIDE.md) covers everything else: all controls, the formula and
 polynomial syntax, the engine's command-line options, the binary output formats and the
 known limits.

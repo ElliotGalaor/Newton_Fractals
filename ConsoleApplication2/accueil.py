@@ -22,13 +22,13 @@ GROUPES = [
     ]),
     ("FONCTIONS RÉELLES", [
         ("graphe2d", "Graphes 2D",
-         "Trace des fonctions y = f(x) comme dans GeoGebra : écris une formule, la courbe "
-         "s'affiche à la frappe et reste nette quel que soit le zoom.",
+         "Trace des fonctions y = f(x) et des équations comme x² + y² = 4, à la façon de GeoGebra : la courbe "
+         "s'affiche pendant la frappe et reste nette quel que soit le zoom.",
          ["Plusieurs fonctions, couleurs, légende", "Paramètres animés par curseurs"],
          "Ctrl+3"),
         ("surfaces3d", "Surfaces 3D",
-         "Représente des surfaces z = f(x, y) dans l'espace, éclairées et colorées, à faire "
-         "tourner et zoomer à la souris.",
+         "Représente des surfaces z = f(x, y) et des équations en x, y, z (sphère, tore…), "
+         "éclairées et colorées, à faire tourner et zoomer à la souris.",
          ["Plusieurs surfaces, fil de fer, hauteur", "Paramètres animés par curseurs"],
          "Ctrl+4"),
     ]),
@@ -199,22 +199,25 @@ class PageAccueil(QtWidgets.QWidget):
         titre.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         v.addWidget(titre)
         accroche = etiquette("Fractales à explorer en zoomant sans fin, fonctions à tracer dans le plan "
-                             "et dans l'espace. Choisis une visualisation :", "accroche")
+                             "et dans l'espace. Choisissez une visualisation :", "accroche")
         accroche.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         accroche.setWordWrap(True)
         v.addWidget(accroche)
         v.addSpacing(26)
 
-        rangee = QtWidgets.QHBoxLayout()
+        # Les deux groupes côte à côte sur un grand écran, l'un sous l'autre sinon, et les cartes
+        # d'un groupe l'une sous l'autre sur un écran étroit (voir resizeEvent)
+        self.rangee = rangee = QtWidgets.QBoxLayout(QtWidgets.QBoxLayout.Direction.LeftToRight)
         rangee.setSpacing(46)
-        rangee.addStretch(1)
+        self.lignes_cartes = []
         self.cartes = {}
         for titre_groupe, visualisations in GROUPES:
             groupe = QtWidgets.QVBoxLayout()
             groupe.setSpacing(10)
             groupe.addWidget(etiquette(titre_groupe, "section"))
-            cartes = QtWidgets.QHBoxLayout()
+            cartes = QtWidgets.QBoxLayout(QtWidgets.QBoxLayout.Direction.LeftToRight)
             cartes.setSpacing(20)
+            self.lignes_cartes.append(cartes)
             for cle, titre_carte, description, points, raccourci in visualisations:
                 carte = Carte(cle, titre_carte, description, points, raccourci)
                 carte.ouverte.connect(ouvrir)
@@ -222,8 +225,11 @@ class PageAccueil(QtWidgets.QWidget):
                 self.cartes[cle] = carte
             groupe.addLayout(cartes)
             rangee.addLayout(groupe)
-        rangee.addStretch(1)
-        v.addLayout(rangee)
+        centre = QtWidgets.QHBoxLayout()
+        centre.addStretch(1)
+        centre.addLayout(rangee)
+        centre.addStretch(1)
+        v.addLayout(centre)
         v.addSpacing(22)
         pied = etiquette("Le menu « Visualisations » permet de passer de l'une à l'autre à tout moment   ·   "
                          "Ctrl+0 : revenir ici", "raccourci")
@@ -231,3 +237,16 @@ class PageAccueil(QtWidgets.QWidget):
         v.addWidget(pied)
         v.addStretch(1)
         defilement.setWidget(contenu)
+        self.defilement = defilement
+
+    # Largeurs nécessaires : 4 cartes sur une ligne, puis 2 cartes (un groupe) par ligne
+    LARGEUR_UNE_LIGNE = 4 * LARGEUR_CARTE + 2 * 20 + 46 + 60
+    LARGEUR_DEUX_CARTES = 2 * LARGEUR_CARTE + 20 + 60
+
+    def resizeEvent(self, evenement):
+        super().resizeEvent(evenement)
+        largeur = self.defilement.viewport().width()
+        sens = QtWidgets.QBoxLayout.Direction
+        self.rangee.setDirection(sens.LeftToRight if largeur >= self.LARGEUR_UNE_LIGNE else sens.TopToBottom)
+        for ligne in self.lignes_cartes:
+            ligne.setDirection(sens.LeftToRight if largeur >= self.LARGEUR_DEUX_CARTES else sens.TopToBottom)

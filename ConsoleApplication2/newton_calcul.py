@@ -14,6 +14,8 @@ import sys
 
 import numpy as np
 
+import expressions as ex
+
 # --- Emplacements -------------------------------------------------------------
 # DOSSIER : le code (et results.txt écrit par main.exe lancé seul, en développement).
 # INSTALLE : application empaquetée (PyInstaller) et installée, par ex. dans Program Files.
@@ -136,7 +138,7 @@ def _evaluer(noeud):
 
 def _vers_polynome(texte, contexte="Polynôme"):
     """Expression → objet Polynomial de numpy (lève ValueError avec un message clair)."""
-    s = texte.strip()
+    s = ex.normaliser(texte).strip()   # (z², 1,5, ×, −…)
     if not s:
         raise ValueError(f"{contexte} : rien n'est écrit")
     jetons, pos = [], 0
@@ -445,6 +447,20 @@ def trouver_executable(chemin=None):
     return max(trouves, key=os.path.getmtime) if trouves else None
 
 
+def message_moteur_introuvable():
+    if INSTALLE:
+        return "Moteur de calcul introuvable (moteur\\moteur.exe) : réinstallez le logiciel."
+    return ("Moteur de calcul introuvable : compilez-le (g++ ou Visual Studio, voir le README) "
+            "ou indiquez-le avec --exe.")
+
+
+def message_moteur_bloque(executable):
+    """Le moteur existe mais n'a pas pu démarrer (fichier bloqué, antivirus, DLL manquante…)."""
+    conseil = ("réinstallez le logiciel, et vérifiez qu'un antivirus ne l'a pas mis en quarantaine."
+               if INSTALLE else "vérifiez que ses DLL (MinGW, OpenMP) sont accessibles.")
+    return f"Le moteur de calcul n'a pas pu démarrer ({executable}) :\n{conseil}"
+
+
 def environnement_calcul():
     """Ajoute au PATH le dossier des DLL de MinGW (OpenMP), si on le trouve."""
     env = dict(os.environ)
@@ -508,10 +524,15 @@ ECART_RELATIF_MIN = 1e-12
 
 
 def nombre_sci(v, chiffres=17):
-    """Écriture scientifique compacte : 1.25e-10, -2e0, 3.0517578125e-5."""
+    """Nombre compact avec au plus « chiffres » chiffres significatifs : écriture décimale
+    quand elle est courte (-2, 0.5, -0.7436447), scientifique sinon (1.25e-10, 3.2e7)."""
     if v == 0:
         return "0"
-    mantisse, exposant = f"{v:.{chiffres - 1}e}".split("e")
+    # (à 17 chiffres, repr donne l'écriture la plus courte qui redonne exactement le même nombre)
+    texte = repr(float(v)) if chiffres >= 17 else f"{v:.{chiffres}g}"
+    if "e" not in texte:
+        return texte[:-2] if texte.endswith(".0") else texte
+    mantisse, exposant = texte.split("e")
     if "." in mantisse:
         mantisse = mantisse.rstrip("0").rstrip(".")
     return f"{mantisse}e{int(exposant)}"

@@ -25,6 +25,7 @@ except Exception as e:   # PyOpenGL absent, ou OpenGL indisponible
 FICHIER_ETAT = os.path.join(nc.DOSSIER_DONNEES, "surfaces3d.json")
 RESOLUTION_EQUATIONS = 120   # points par côté de la grille 3D des équations (120³ ≈ 1,7 million de points)
 RESOLUTION_APERCU = 56       # pendant qu'un curseur bouge : aperçu rapide
+RESOLUTION_APERCU_SURFACES = 80   # idem pour les surfaces z = f(x, y)
 FONCTIONS_DEPART = [{"texte": "z = sin(x) cos(y)"}]
 DOMAINE = {"min_x": -5.0, "max_x": 5.0, "min_y": -5.0, "max_y": 5.0, "resolution": 120, "limite_z": 5.0}
 CHAMPS = [("min_x", "x min", float), ("max_x", "x max", float), ("min_y", "y min", float),
@@ -78,6 +79,10 @@ def hex_rgb(couleur):
     return np.array([int(couleur[i:i + 2], 16) for i in (1, 3, 5)], dtype=float) / 255
 
 
+def abrege(texte, longueur=40):
+    return texte if len(texte) <= longueur else texte[:longueur - 1] + "…"
+
+
 def maillage_grille(xs, ys, Z, trous):
     """Grille z[i, j] au point (xs[i], ys[j]) → (sommets, triangles), sans les triangles qui
     touchent un point non défini. Chaque case donne deux triangles."""
@@ -112,6 +117,7 @@ def sommets_sur_un_pole(expression, parametres, sommets, grille, F, bornes):
 
 class VueSurfaces3D(QtWidgets.QWidget):
     NOM = "Surfaces 3D"
+    MESSAGE_STATUT = "Glisser : tourner   ·   molette : zoom   ·   clic-molette ou Ctrl + glisser : déplacer"
 
     def __init__(self, principale):
         super().__init__()
@@ -148,20 +154,25 @@ class VueSurfaces3D(QtWidgets.QWidget):
         gauche = QtWidgets.QVBoxLayout()
         gauche.setSpacing(4)
         gauche.addLayout(barre_titre(self.NOM, self.principale))
-        gauche.addWidget(etiquette("Surfaces z = f(x, y)   ·   glisser : tourner   ·   molette : zoom   ·   "
-                                   "clic-molette (ou Ctrl+glisser) : déplacer", "ligne1"))
+        gauche.addWidget(etiquette("Surfaces z = f(x, y) et équations en x, y, z (sphère, tore…)", "ligne1"))
         self.label_infos = etiquette("", "infos")
         gauche.addWidget(self.label_infos)
         gauche.addSpacing(4)
         if gl is None:
-            # Commande pour le Python réellement utilisé (pas forcément celui que « python » désigne)
-            if "msys64" in sys.executable.lower():
-                commande = "pacman -S mingw-w64-ucrt-x86_64-python-pyopengl"
+            if nc.INSTALLE:
+                texte = ("L'affichage 3D (OpenGL) n'a pas pu être chargé :\n"
+                         f"{ERREUR_OPENGL}\n\nRéinstallez le logiciel ; si le problème persiste, "
+                         "mettez à jour le pilote de votre carte graphique.")
             else:
-                commande = f'& "{sys.executable}" -m pip install PyOpenGL'
-            message = etiquette("La 3D a besoin de PyOpenGL, qui n'a pas pu être chargé :\n"
-                                f"{ERREUR_OPENGL}\n\nInstalle-le pour ce Python, puis relance :\n"
-                                f"    {commande}", "accroche")
+                # Commande pour le Python réellement utilisé (pas forcément celui que « python » désigne)
+                if "msys64" in sys.executable.lower():
+                    commande = "pacman -S mingw-w64-ucrt-x86_64-python-pyopengl"
+                else:
+                    commande = f'& "{sys.executable}" -m pip install PyOpenGL'
+                texte = ("La 3D a besoin de PyOpenGL, qui n'a pas pu être chargé :\n"
+                         f"{ERREUR_OPENGL}\n\nInstallez-le pour ce Python, puis relancez :\n"
+                         f"    {commande}")
+            message = etiquette(texte, "accroche")
             message.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
             message.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
             gauche.addWidget(message, 1)
@@ -188,7 +199,7 @@ class VueSurfaces3D(QtWidgets.QWidget):
         v.addSpacing(10)
         self.titre_parametres = etiquette("PARAMÈTRES", "section")
         v.addWidget(self.titre_parametres)
-        self.curseurs = Curseurs(etat.get("parametres"))
+        self.curseurs = Curseurs(etat.get("parametres"), etat.get("bornes_parametres"))
         self.curseurs.changes.connect(self.parametres_changes)
         v.addWidget(self.curseurs)
 
@@ -272,27 +283,33 @@ class VueSurfaces3D(QtWidgets.QWidget):
             self.vue3d.removeItem(item)
         self.surfaces, self.axes = [], []
         d = self.domaine
-        n = d["resolution"]
+        n = min(d["resolution"], RESOLUTION_APERCU_SURFACES) if self.apercu_rapide else d["resolution"]
         xs = np.linspace(d["min_x"], d["max_x"], n)
         ys = np.linspace(d["min_y"], d["max_y"], n)
         X, Y = np.meshgrid(xs, ys, indexing="ij")    # GLSurfacePlotItem : z[i, j] au point (xs[i], ys[j])
         parametres = self.curseurs.valeurs_actuelles()
         limite = d["limite_z"]
-        z_vus = []
+        z_vus, coupees, remarques = [], False, []
         for expression, couleur, visible, _nom in self.liste.fonctions():
             if not visible:
                 continue
             if expression.implicite:
-                surface, z_surface = self.surface_implicite(expression, couleur, parametres)
+                surface, z_surface, remarque = self.surface_implicite(expression, couleur, parametres)
                 if surface is not None:
                     self.vue3d.addItem(surface)
                     self.surfaces.append(surface)
                     z_vus.append(z_surface)
+                else:
+                    remarques.append(f"{abrege(expression.corps)} : {remarque}")
                 continue
             Z = expression.evaluer(dict(parametres, x=X, y=Y))
             trous = ~np.isfinite(Z)
-            Z = np.clip(np.where(trous, 0.0, Z), -limite, limite)
+            if trous.all():
+                remarques.append(f"{abrege(expression.corps)} : définie nulle part dans le domaine")
+                continue
             z_vus.append(Z[~trous])
+            coupees |= bool(np.any(np.abs(Z[~trous]) > limite))
+            Z = np.clip(np.where(trous, 0.0, Z), -limite, limite)
             if self.case_hauteur.isChecked():
                 rgb = couleurs_hauteur(Z, -limite, limite)
             else:
@@ -321,17 +338,25 @@ class VueSurfaces3D(QtWidgets.QWidget):
         self.dessiner_axes()
         z_tous = np.concatenate(z_vus) if z_vus else np.array([])
         texte_z = (f"   ·   z ∈ [{z_tous.min():.3g}, {z_tous.max():.3g}]" if z_tous.size else "")
+        if coupees:
+            texte_z += f" (coupé à ±{limite:g})"
         equations = any(e.implicite for e, _, v, _ in self.liste.fonctions() if v)
-        n3 = min(n, RESOLUTION_EQUATIONS)
+        n3 = min(d["resolution"], RESOLUTION_APERCU if self.apercu_rapide else RESOLUTION_EQUATIONS)
         texte_grille = f"{n} × {n} points" + (f" (équations : {n3}³)" if equations else "")
         self.label_infos.setText(f"x ∈ [{d['min_x']:g}, {d['max_x']:g}]   ·   y ∈ [{d['min_y']:g}, {d['max_y']:g}]"
                                  f"{texte_z}   ·   {len(self.surfaces)} surface(s), {texte_grille}")
-        self.sauvegarder()
+        if remarques:
+            self.statut("Rien à afficher pour :\n" + "\n".join(remarques), TEXTE_DOUX)
+        elif self.label_statut.text().startswith("Rien à afficher"):
+            self.statut("")
+        if not self.apercu_rapide:
+            # (pendant une animation, l'état n'est enregistré qu'à la fin du mouvement)
+            self.sauvegarder()
 
     def surface_implicite(self, expression, couleur, parametres):
         """Surface F(x, y, z) = 0 sur le domaine (z entre ± la limite), par la méthode des
         « marching cubes » : F est évaluée sur une grille 3D, et la surface est extraite là
-        où F change de signe (pg.isosurface). Renvoie (élément 3D ou None, hauteurs z)."""
+        où F change de signe (pg.isosurface). Renvoie (élément 3D ou None, hauteurs z, raison s'il n'y a rien à tracer)."""
         d = self.domaine
         n = min(d["resolution"], RESOLUTION_APERCU if self.apercu_rapide else RESOLUTION_EQUATIONS)
         limite = d["limite_z"]
@@ -341,13 +366,15 @@ class VueSurfaces3D(QtWidgets.QWidget):
         F = expression.evaluer(dict(parametres, x=X, y=Y, z=Z))
         trous = np.isnan(F)
         if trous.all():
-            return None, np.array([])
+            return None, np.array([]), "définie nulle part dans le domaine"
+        if np.all(F[~trous] == 0):
+            return None, np.array([]), "équation toujours vraie (aucune surface à tracer)"
         F = np.where(trous, np.nanmax(np.abs(F)) + 1.0, F)
         with warnings.catch_warnings(), np.errstate(all="ignore"):
             warnings.simplefilter("ignore")   # (avertissements sans conséquence de pyqtgraph 0.13 avec numpy 2)
             sommets, faces = pg.isosurface(F, 0.0)
         if not len(faces):
-            return None, np.array([])
+            return None, np.array([]), "aucun point de la surface dans le domaine"
         # Au bord d'une zone où F n'est pas définie (ex. sqrt d'un négatif), le changement de
         # signe est artificiel : on retire les triangles qui touchent ces cases.
         if trous.any():
@@ -358,7 +385,7 @@ class VueSurfaces3D(QtWidgets.QWidget):
             sommet_douteux = voisins[indices[:, 0], indices[:, 1], indices[:, 2]]
             faces = faces[~sommet_douteux[faces].any(axis=1)]
             if not len(faces):
-                return None, np.array([])
+                return None, np.array([]), "aucun point de la surface dans le domaine"
         # Coordonnées de grille → coordonnées réelles
         grille = np.asarray(sommets, dtype=float)
         sommets = grille.copy()
@@ -370,7 +397,7 @@ class VueSurfaces3D(QtWidgets.QWidget):
         if faux.any():
             faces = faces[~faux[faces].any(axis=1)]
             if not len(faces):
-                return None, np.array([])
+                return None, np.array([]), "aucun point de la surface dans le domaine"
         z = sommets[:, 2]
         if self.case_hauteur.isChecked():
             rgb = couleurs_hauteur(z, -limite, limite)
@@ -381,7 +408,7 @@ class VueSurfaces3D(QtWidgets.QWidget):
         maillage = gl.MeshData(vertexes=sommets, faces=faces, vertexColors=couleurs)
         surface = gl.GLMeshItem(meshdata=maillage, smooth=True, shader="shaded",
                                 drawEdges=self.case_fil.isChecked(), edgeColor=(1, 1, 1, 0.25), glOptions="opaque")
-        return surface, z
+        return surface, z, None
 
     def dessiner_axes(self):
         d = self.domaine
@@ -440,5 +467,6 @@ class VueSurfaces3D(QtWidgets.QWidget):
 
     def sauvegarder(self):
         sauver_etat(FICHIER_ETAT, dict(self.domaine, fonctions=self.liste.etat(), parametres=self.curseurs.valeurs,
+                                       bornes_parametres=self.curseurs.etat_bornes(),
                                        couleur_hauteur=self.case_hauteur.isChecked(),
                                        fil_de_fer=self.case_fil.isChecked(), axes=self.case_axes.isChecked()))

@@ -36,6 +36,16 @@ def fenetre(application, tmp_path, monkeypatch):
     monkeypatch.setattr(nc, "FICHIER_PARAMETRES", str(tmp_path / "parametres.json"))
     monkeypatch.setattr(vue_graphe2d, "FICHIER_ETAT", str(tmp_path / "graphes2d.json"))
     monkeypatch.setattr(vue_surfaces3d, "FICHIER_ETAT", str(tmp_path / "surfaces3d.json"))
+    import mandelbrot_calcul as mc
+    import vue_mandelbrot
+    import vue_newton
+
+    for module, prefixe in ((nc, ""), (mc, "mandelbrot_")):
+        monkeypatch.setattr(module, "FICHIER_BINAIRE", str(tmp_path / f"results_{prefixe}test.bin"))
+    monkeypatch.setattr(mc, "FICHIER_PARAMETRES", str(tmp_path / "parametres_mandelbrot.json"))
+    for classe, module in ((vue_newton.VueNewton, nc), (vue_mandelbrot.VueMandelbrot, mc)):
+        monkeypatch.setattr(classe, "FICHIER_BINAIRE", module.FICHIER_BINAIRE)
+        monkeypatch.setattr(classe, "FICHIER_PARAMETRES", module.FICHIER_PARAMETRES)
     import NewtonFractalsDrawing as entree
 
     application.setStyleSheet(entree.STYLE)
@@ -173,11 +183,117 @@ def test_enregistrer_utilise_le_fichier_demande(tmp_path):
     image = tmp_path / "mini.png"
     script = os.path.join(os.path.dirname(__file__), "..", "ConsoleApplication2", "NewtonFractalsDrawing.py")
     r = subprocess.run([sys.executable, script, "--enregistrer", str(image), "--fichier", str(grille)],
-                       capture_output=True, text=True, env=dict(os.environ, NEWTON_FRACTALS_RELANCE="1"), timeout=120)
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                       env=dict(os.environ, NEWTON_FRACTALS_RELANCE="1"), timeout=120)
     assert r.returncode == 0, r.stderr
     from PySide6 import QtGui
     lue = QtGui.QImage(str(image))
     assert (lue.width(), lue.height()) == (4, 3)
     r = subprocess.run([sys.executable, script, "--enregistrer", str(image), "--fichier", str(tmp_path / "absent.txt")],
-                       capture_output=True, text=True, env=dict(os.environ, NEWTON_FRACTALS_RELANCE="1"), timeout=120)
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                       env=dict(os.environ, NEWTON_FRACTALS_RELANCE="1"), timeout=120)
     assert r.returncode != 0 and "introuvable" in r.stderr
+
+
+def test_graphes_2d_couleurs_noms_et_legende(fenetre, application):
+    fenetre.ouvrir("graphe2d")
+    vue = fenetre.vues["graphe2d"]
+    vue.liste.vider()
+    premiere = vue.liste.ajouter("f(x) = x")
+    seconde = vue.liste.ajouter("f(x) = x^2")          # même nom : signalé et ignoré
+    application.processEvents()
+    assert premiere.couleur != seconde.couleur
+    premiere.couleur_suivante()                          # ne prend pas la couleur de l'autre ligne
+    assert premiere.couleur != seconde.couleur
+    vue.fonctions_changees()
+    assert len(vue.courbes) == 1 and "déjà utilisé" in seconde.erreur.text()
+    seconde.champ.setText("g(x) = x^2")
+    vue.fonctions_changees()
+    assert len(vue.courbes) == 2 and not seconde.erreur.isVisible()
+    vue.liste.vider()
+    vue.liste.ajouter("x + " * 30 + "1")
+    vue.fonctions_changees()
+    libelle = vue.legende.items[0][1].text
+    assert len(libelle) <= 40 and libelle.endswith("…")
+    vue.liste.vider()
+    vue.fonctions_changees()
+    assert not vue.legende.isVisible()
+
+
+def test_surfaces_3d_vides_expliquees(fenetre, application):
+    import vue_surfaces3d as v3
+
+    if v3.ERREUR_OPENGL is not None:
+        pytest.skip("OpenGL indisponible")
+    vue = v3.VueSurfaces3D(fenetre)
+    vue.liste.vider()
+    for texte in ("x^2 + y^2 + z^2 = -1", "x = x", "z = ln(0 x)", "z = 100 x"):
+        vue.liste.ajouter(texte)
+    vue.redessiner()
+    message = vue.label_statut.text()
+    assert "aucun point" in message and "toujours vraie" in message and "nulle part" in message
+    assert "1 surface(s)" in vue.label_infos.text() and "coupé à ±5" in vue.label_infos.text()
+    vue.liste.vider()
+    vue.redessiner()
+    assert not vue.label_statut.text()
+
+
+def test_surfaces_3d_apercu_rapide(fenetre, tmp_path):
+    """Pendant une animation, les surfaces sont calculées en aperçu et l'état n'est pas réécrit."""
+    import vue_surfaces3d as v3
+
+    if v3.ERREUR_OPENGL is not None:
+        pytest.skip("OpenGL indisponible")
+    vue = v3.VueSurfaces3D(fenetre)
+    vue.domaine["resolution"] = 300
+    vue.apercu_rapide = True
+    if os.path.exists(v3.FICHIER_ETAT):
+        os.remove(v3.FICHIER_ETAT)
+    vue.redessiner()
+    assert f"{v3.RESOLUTION_APERCU_SURFACES} × {v3.RESOLUTION_APERCU_SURFACES}" in vue.label_infos.text()
+    assert not os.path.exists(v3.FICHIER_ETAT)
+    vue.pleine_resolution()
+    assert "300 × 300" in vue.label_infos.text() and os.path.exists(v3.FICHIER_ETAT)
+
+
+def test_arreter_un_calcul(fenetre, application):
+    """Un calcul long peut être interrompu ; le bouton redevient « Calculer »."""
+    import sys
+    import time
+
+    fenetre.ouvrir("mandelbrot")
+    vue = fenetre.vues["mandelbrot"]
+    vue.executable = sys.executable
+    vue.prefixe_args = ["-c", "import time; time.sleep(60)"]   # faux moteur, très lent
+    vue.calculer()
+    assert vue.calcul_actif() and vue.bouton_calcul.text() == vue.TEXTE_ARRETER
+    vue.calculer_ou_arreter()
+    debut = time.time()
+    while vue.calcul_actif() and time.time() - debut < 10:
+        application.processEvents()
+    application.processEvents()
+    assert not vue.calcul_actif()
+    assert vue.bouton_calcul.text() == vue.TEXTE_CALCULER and "arrêté" in vue.label_statut.text()
+
+
+def test_curseurs_valeur_et_bornes(application):
+    from widgets_fonctions import Curseurs
+
+    curseurs = Curseurs({"a": 25.0, "b": 1.0}, {"b": [0, 2]})
+    curseurs.mettre_a_jour(["a", "b"])
+    assert curseurs.bornes["a"] == (-10, 25.0) and curseurs.valeurs["a"] == 25.0   # valeur hors −10…10 gardée
+    lignes = curseurs.lignes["b"]
+    lignes["case"].setValue(1.5)                     # saisie directe
+    assert curseurs.valeurs["b"] == 1.5 and lignes["curseur"].value() == 750
+    lignes["min"].setText("-100")
+    lignes["max"].setText("100")
+    curseurs.bornes_saisies("b")
+    assert curseurs.bornes["b"] == (-100, 100) and curseurs.valeurs["b"] == 1.5
+    lignes["max"].setText("-200")                    # bornes incohérentes : refusées
+    curseurs.bornes_saisies("b")
+    assert curseurs.bornes["b"] == (-100, 100)
+    lignes["lecture"].setChecked(True)
+    assert curseurs.minuteur.isActive()
+    curseurs.mettre_a_jour(["a"])                    # le paramètre animé disparaît
+    assert not curseurs.minuteur.isActive()
+    assert curseurs.etat_bornes()["b"] == [-100, 100]

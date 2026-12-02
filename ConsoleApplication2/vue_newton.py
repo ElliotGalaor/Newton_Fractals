@@ -63,7 +63,7 @@ class VueNewton(VueFractale):
             except ValueError as e:
                 if self.champs["polynome"].text().strip():
                     self.boutons_mode[self.mode].setChecked(True)   # on reste dans le mode actuel
-                    self.statut(f"{e}\n(corrige le champ avant de changer de mode)", ERREUR)
+                    self.statut(f"{e}\n(corrigez le champ avant de changer de mode)", ERREUR)
                     return
                 texte = ""
         self.mode = mode
@@ -81,7 +81,7 @@ class VueNewton(VueFractale):
             n = (n + 1) % len(liste)
         self.num_exemple[self.mode] = n
         self.champs["polynome"].setText(liste[n])
-        self.statut("Exemple choisi : appuie sur Entrée ou clique sur Calculer.")
+        self.statut("Exemple choisi : appuyez sur Entrée ou cliquez sur Calculer.")
 
     def valeurs_defaut_specifiques(self):
         self.changer_mode("polynome", texte=nc.DEFAUTS["polynome"])
@@ -120,13 +120,14 @@ class VueNewton(VueFractale):
         for k in range(1, nb + 1):
             couleur = nc.COULEURS_RACINES[(k - 1) % len(nc.COULEURS_RACINES)]
             nom = nc.texte_complexe(self.racines[k - 1]) if self.racines else f"Racine {k}"
+            nom = nom.replace(" ", "&nbsp;")   # (une entrée de légende ne se coupe jamais en deux)
             part = 100 * np.count_nonzero(indices == k) / total
             morceaux.append(f'<span style="color:{couleur}; font-size:15pt">■</span>&nbsp;{nom}'
                             f'&nbsp;<span style="color:{TEXTE_DOUX}">({part:.1f}&nbsp;%)</span>')
         non_conv = np.count_nonzero(indices < 1)
         if non_conv:
             morceaux.append(f'<span style="color:{nc.COULEUR_NON_CONVERGENCE}; font-size:15pt">■</span>'
-                            f'&nbsp;Pas de convergence&nbsp;<span style="color:{TEXTE_DOUX}">'
+                            f'&nbsp;Pas&nbsp;de&nbsp;convergence&nbsp;<span style="color:{TEXTE_DOUX}">'
                             f'({100 * non_conv / total:.1f}&nbsp;%)</span>')
         return "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ".join(morceaux)
 

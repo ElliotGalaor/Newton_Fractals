@@ -33,6 +33,7 @@ def lisible(v, resolution):
     return "0" if float(texte) == 0 else texte
 FONCTIONS_DEPART = [{"texte": "f(x) = sin(x)"}, {"texte": "g(x) = x^2/4 - 2"}, {"texte": "h(x) = a exp(-x^2)"}]
 VUE_STANDARD = (-10.0, 10.0, -6.0, 6.0)
+LONGUEUR_LEGENDE = 40   # caractères au plus par entrée de légende
 
 
 def vue_valide(vue):
@@ -48,6 +49,7 @@ def vue_valide(vue):
 
 class VueGraphe2D(QtWidgets.QWidget):
     NOM = "Graphes 2D"
+    MESSAGE_STATUT = "Survolez le graphe pour voir les coordonnées   ·   molette : zoom   ·   glisser : déplacer"
 
     def __init__(self, principale):
         super().__init__()
@@ -73,7 +75,7 @@ class VueGraphe2D(QtWidgets.QWidget):
         gauche = QtWidgets.QVBoxLayout()
         gauche.setSpacing(4)
         gauche.addLayout(barre_titre(self.NOM, self.principale))
-        gauche.addWidget(etiquette("Courbes y = f(x) et équations en x et y   ·   écris-les à droite, elles s'affichent à la frappe",
+        gauche.addWidget(etiquette("Courbes y = f(x) et équations en x et y   ·   écrivez-les à droite, elles s'affichent pendant la frappe",
                                    "ligne1"))
         self.label_infos = etiquette("", "infos")
         gauche.addWidget(self.label_infos)
@@ -126,7 +128,7 @@ class VueGraphe2D(QtWidgets.QWidget):
         v.addSpacing(10)
         self.titre_parametres = etiquette("PARAMÈTRES", "section")
         v.addWidget(self.titre_parametres)
-        self.curseurs = Curseurs(etat.get("parametres"))
+        self.curseurs = Curseurs(etat.get("parametres"), etat.get("bornes_parametres"))
         self.curseurs.changes.connect(self.redessiner)
         v.addWidget(self.curseurs)
 
@@ -176,8 +178,11 @@ class VueGraphe2D(QtWidgets.QWidget):
             self.vb.addItem(courbe, ignoreBounds=True)
             # (élément jamais tracé : il ne sert qu'à dessiner l'échantillon de la légende)
             libelle = expression.corps if expression.implicite else f"{nom}(x) = {expression.corps}"
+            if len(libelle) > LONGUEUR_LEGENDE:   # (une formule très longue recouvrirait le graphe)
+                libelle = libelle[:LONGUEUR_LEGENDE - 1] + "…"
             self.legende.addItem(pg.PlotDataItem(pen=pg.mkPen(couleur, width=2.5)), libelle)
             self.courbes.append((courbe, expression, nom, couleur))
+        self.legende.setVisible(bool(self.courbes))
         self.redessiner()
 
     def vue_changee(self, *_):
@@ -317,5 +322,6 @@ class VueGraphe2D(QtWidgets.QWidget):
     def sauvegarder(self):
         (x0, x1), (y0, y1) = self.vb.viewRange()
         sauver_etat(FICHIER_ETAT, {"fonctions": self.liste.etat(), "parametres": self.curseurs.valeurs,
+                                   "bornes_parametres": self.curseurs.etat_bornes(),
                                    "vue": [x0, x1, y0, y1], "orthonorme": self.case_orthonorme.isChecked(),
                                    "grille": self.case_grille.isChecked()})

@@ -8,7 +8,7 @@ import string
 from PySide6 import QtCore, QtGui, QtWidgets
 
 import expressions as ex
-from interface_commune import BORDURE, ERREUR, etiquette
+from interface_commune import BORDURE, ERREUR, PanneauLateral, etiquette
 
 COULEURS_COURBES = ["#4cc9f0", "#f72585", "#ffd166", "#06d6a0", "#9d7dff", "#ff8c42",
                     "#ef476f", "#118ab2", "#caffbf", "#ffadad"]
@@ -26,7 +26,7 @@ def charger_etat(chemin, booleens=None):
         return {}
     if not isinstance(etat, dict):
         return {}
-    propre = {k: v for k, v in etat.items() if k not in ("fonctions", "parametres")}
+    propre = {k: v for k, v in etat.items() if k not in ("fonctions", "parametres", "bornes_parametres")}
     if isinstance(etat.get("fonctions"), list):
         fonctions = []
         for e in etat["fonctions"]:
@@ -39,11 +39,20 @@ def charger_etat(chemin, booleens=None):
         propre["fonctions"] = fonctions
     if isinstance(etat.get("parametres"), dict):
         propre["parametres"] = {
-            nom: min(max(float(v), Curseurs.MIN), Curseurs.MAX) for nom, v in etat["parametres"].items()
-            if isinstance(nom, str) and isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)}
+            nom: float(v) for nom, v in etat["parametres"].items()
+            if isinstance(nom, str) and _nombre_fini(v)}
+    if isinstance(etat.get("bornes_parametres"), dict):
+        propre["bornes_parametres"] = {
+            nom: (float(b[0]), float(b[1])) for nom, b in etat["bornes_parametres"].items()
+            if isinstance(nom, str) and isinstance(b, list) and len(b) == 2 and all(_nombre_fini(v) for v in b)
+            and b[0] < b[1]}
     for cle, defaut in (booleens or {}).items():
         propre[cle] = etat[cle] if isinstance(etat.get(cle), bool) else defaut
     return propre
+
+
+def _nombre_fini(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
 def sauver_etat(chemin, etat):
@@ -106,9 +115,16 @@ class LigneFonction(QtWidgets.QWidget):
         self.bouton_couleur.setStyleSheet(f"background: {self.couleur}; border: 2px solid {BORDURE}; "
                                           f"border-radius: 11px; padding: 0;")
 
+    def couleurs_prises(self):
+        """Couleurs des autres lignes (remplacé par la liste qui contient la ligne)."""
+        return set()
+
     def couleur_suivante(self):
         i = COULEURS_COURBES.index(self.couleur) if self.couleur in COULEURS_COURBES else -1
-        self.couleur = COULEURS_COURBES[(i + 1) % len(COULEURS_COURBES)]
+        suivantes = COULEURS_COURBES[i + 1:] + COULEURS_COURBES[:i + 1]
+        prises = self.couleurs_prises()
+        # la couleur suivante qui n'est pas déjà utilisée (s'il en reste une)
+        self.couleur = next((c for c in suivantes if c not in prises), suivantes[0])
         self.appliquer_couleur()
         self.modifiee.emit()
 
@@ -123,6 +139,16 @@ class LigneFonction(QtWidgets.QWidget):
             self.erreur.setText("" if vide else str(e))
             self.erreur.setVisible(not vide)
             self.champ.setStyleSheet("" if vide else f"border: 1px solid {ERREUR};")
+
+    def signaler_doublon(self, nom):
+        """Affiche (ou retire) l'erreur « nom déjà utilisé » ; nom None : pas de doublon."""
+        if nom:
+            self.erreur.setText(f"le nom {nom} est déjà utilisé par une autre fonction : choisissez-en un autre")
+            self.erreur.show()
+            self.champ.setStyleSheet(f"border: 1px solid {ERREUR};")
+        elif self.expression is not None and self.erreur.isVisible():
+            self.erreur.hide()
+            self.champ.setStyleSheet("")
 
     def texte_change(self, _):
         self.lire()
@@ -168,6 +194,7 @@ class ListeFonctions(QtWidgets.QWidget):
             couleur = next((c for c in COULEURS_COURBES if c not in utilisees),
                            COULEURS_COURBES[len(self.lignes) % len(COULEURS_COURBES)])
         ligne = LigneFonction(texte, couleur, visible, self.variables, self.equations)
+        ligne.couleurs_prises = lambda ligne=ligne: {autre.couleur for autre in self.lignes if autre is not ligne}
         ligne.modifiee.connect(self.changee.emit)
         ligne.supprimee.connect(self.supprimer)
         self.lignes.append(ligne)
@@ -203,10 +230,16 @@ class ListeFonctions(QtWidgets.QWidget):
         (les équations, comme x² + y² = 4, n'ont pas de nom : leur nom affiché est None)"""
         pris = {ligne.expression.nom for ligne in self.lignes if ligne.expression and ligne.expression.nom}
         libres = [n for n in NOMS_AUTO if n not in pris] + list(string.ascii_uppercase)
-        resultat = []
+        resultat, vus = [], set()
         for ligne in self.lignes:
             if ligne.expression is None:
                 continue
+            nom_donne = ligne.expression.nom
+            ligne.signaler_doublon(nom_donne if nom_donne in vus else None)
+            if nom_donne in vus:   # deux fonctions « f » : la seconde est signalée et ignorée
+                continue
+            if nom_donne:
+                vus.add(nom_donne)
             nom = None if ligne.expression.implicite else (ligne.expression.nom or libres.pop(0))
             resultat.append((ligne.expression, ligne.couleur, ligne.case.isChecked(), nom))
         return resultat
@@ -224,14 +257,16 @@ class ListeFonctions(QtWidgets.QWidget):
 
 class Curseurs(QtWidgets.QWidget):
     """Un curseur par paramètre (a, b, k…), créé ou retiré au fil des fonctions saisies.
-    Le bouton ▶ anime le paramètre en le faisant aller et venir entre ses bornes."""
+    La valeur se règle au curseur ou se tape dans la case ; ± affiche les bornes du curseur
+    (modifiables). Le bouton ▶ anime le paramètre en le faisant aller et venir entre ses bornes."""
     changes = QtCore.Signal()
-    PAS = 100    # le curseur travaille en centièmes
-    MIN, MAX = -10, 10
+    CRANS = 1000          # positions du curseur entre ses bornes
+    MIN, MAX = -10, 10    # bornes par défaut
 
-    def __init__(self, valeurs_initiales=None):
+    def __init__(self, valeurs_initiales=None, bornes_initiales=None):
         super().__init__()
         self.valeurs = dict(valeurs_initiales or {})
+        self.bornes = {nom: tuple(b) for nom, b in (bornes_initiales or {}).items()}
         self.lignes = {}
         self.sens = {}
         self.v = QtWidgets.QVBoxLayout(self)
@@ -245,50 +280,123 @@ class Curseurs(QtWidgets.QWidget):
     def mettre_a_jour(self, noms):
         for nom in list(self.lignes):
             if nom not in noms:
-                widget = self.lignes.pop(nom)[0]
+                widget = self.lignes.pop(nom)["conteneur"]
                 widget.setParent(None)
                 widget.deleteLater()
                 self.animes.discard(nom)
+        if not self.animes:
+            self.minuteur.stop()   # (le paramètre animé a pu disparaître)
         for nom in noms:
             if nom not in self.lignes:
                 self.creer(nom)
         self.setVisible(bool(self.lignes))
 
     def creer(self, nom):
-        valeur = min(max(float(self.valeurs.get(nom, 1.0)), self.MIN), self.MAX)
-        self.valeurs[nom] = valeur
+        valeur = float(self.valeurs.get(nom, 1.0))
+        bas, haut = self.bornes.get(nom, (min(self.MIN, valeur), max(self.MAX, valeur)))
+        if not bas < haut:
+            bas, haut = self.MIN, self.MAX
+        valeur = min(max(valeur, bas), haut)
+        self.valeurs[nom], self.bornes[nom] = valeur, (bas, haut)
+
         conteneur = QtWidgets.QWidget()
-        ligne = QtWidgets.QHBoxLayout(conteneur)
-        ligne.setContentsMargins(0, 0, 0, 0)
-        texte = QtWidgets.QLabel()
-        texte.setMinimumWidth(78)
+        colonne = QtWidgets.QVBoxLayout(conteneur)
+        colonne.setContentsMargins(0, 0, 0, 0)
+        colonne.setSpacing(2)
+        ligne = QtWidgets.QHBoxLayout()
+        etiquette_nom = QtWidgets.QLabel(f"<b>{nom}</b> =")
+        case = QtWidgets.QDoubleSpinBox()
+        case.setDecimals(3)
+        case.setFixedWidth(84)
+        case.setKeyboardTracking(False)   # (la valeur s'applique à Entrée ou en quittant la case)
         curseur = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
-        curseur.setRange(self.MIN * self.PAS, self.MAX * self.PAS)
-        curseur.setValue(int(round(valeur * self.PAS)))
+        curseur.setRange(0, self.CRANS)
+        reglages = QtWidgets.QPushButton("±")
+        reglages.setFixedSize(26, 26)
+        reglages.setCheckable(True)
+        reglages.setToolTip(f"Bornes du curseur de {nom}")
         lecture = QtWidgets.QPushButton("▶")
         lecture.setFixedSize(30, 26)
         lecture.setCheckable(True)
         lecture.setToolTip(f"Animer {nom}")
-        ligne.addWidget(texte)
+        for w in (etiquette_nom, case):
+            ligne.addWidget(w)
         ligne.addWidget(curseur, 1)
+        ligne.addWidget(reglages)
         ligne.addWidget(lecture)
-        self.v.addWidget(conteneur)
-        self.lignes[nom] = (conteneur, curseur, texte, lecture)
-        self.sens[nom] = 1
+        colonne.addLayout(ligne)
 
-        def change(v, nom=nom, texte=texte):
-            self.valeurs[nom] = v / self.PAS
-            texte.setText(f"<b>{nom}</b> = {v / self.PAS:.2f}")
+        zone_bornes = QtWidgets.QWidget()
+        ligne_bornes = QtWidgets.QHBoxLayout(zone_bornes)
+        ligne_bornes.setContentsMargins(24, 0, 0, 0)
+        champ_min, champ_max = QtWidgets.QLineEdit(f"{bas:g}"), QtWidgets.QLineEdit(f"{haut:g}")
+        for libelle, champ in (("min", champ_min), ("max", champ_max)):
+            champ.setFixedWidth(70)
+            ligne_bornes.addWidget(QtWidgets.QLabel(libelle))
+            ligne_bornes.addWidget(champ)
+        ligne_bornes.addStretch(1)
+        zone_bornes.hide()
+        colonne.addWidget(zone_bornes)
+        reglages.toggled.connect(zone_bornes.setVisible)
+
+        self.v.addWidget(conteneur)
+        self.lignes[nom] = {"conteneur": conteneur, "curseur": curseur, "case": case, "lecture": lecture,
+                            "min": champ_min, "max": champ_max}
+        self.sens[nom] = 1
+        self.appliquer_bornes(nom)
+
+        curseur.valueChanged.connect(lambda cran, nom=nom: self.depuis_curseur(nom, cran))
+        case.valueChanged.connect(lambda v, nom=nom: self.fixer(nom, v))
+        for champ in (champ_min, champ_max):
+            champ.editingFinished.connect(lambda nom=nom: self.bornes_saisies(nom))
+        lecture.toggled.connect(lambda actif, nom=nom: self.basculer_animation(nom, actif))
+
+    def appliquer_bornes(self, nom):
+        """Met la case et le curseur en accord avec les bornes et la valeur de nom (sans signal)."""
+        bas, haut = self.bornes[nom]
+        widgets = self.lignes[nom]
+        for w in (widgets["case"], widgets["curseur"]):
+            w.blockSignals(True)
+        widgets["case"].setRange(bas, haut)
+        widgets["case"].setSingleStep((haut - bas) / 100)
+        widgets["case"].setValue(self.valeurs[nom])
+        widgets["curseur"].setValue(round((self.valeurs[nom] - bas) / (haut - bas) * self.CRANS))
+        for w in (widgets["case"], widgets["curseur"]):
+            w.blockSignals(False)
+
+    def fixer(self, nom, valeur):
+        bas, haut = self.bornes[nom]
+        valeur = min(max(float(valeur), bas), haut)
+        if valeur != self.valeurs[nom]:
+            self.valeurs[nom] = valeur
+            self.appliquer_bornes(nom)
             self.changes.emit()
 
-        curseur.valueChanged.connect(change)
-        lecture.toggled.connect(lambda actif, nom=nom: self.basculer_animation(nom, actif))
-        self.valeurs[nom] = valeur
-        texte.setText(f"<b>{nom}</b> = {valeur:.2f}")
+    def depuis_curseur(self, nom, cran):
+        bas, haut = self.bornes[nom]
+        self.fixer(nom, bas + (haut - bas) * cran / self.CRANS)
+
+    def bornes_saisies(self, nom):
+        widgets = self.lignes[nom]
+        try:
+            bas = float(widgets["min"].text().replace(",", "."))
+            haut = float(widgets["max"].text().replace(",", "."))
+            if not (math.isfinite(bas) and math.isfinite(haut) and bas < haut):
+                raise ValueError
+        except ValueError:
+            bas, haut = self.bornes[nom]   # saisie invalide : on remet les bornes précédentes
+        widgets["min"].setText(f"{bas:g}")
+        widgets["max"].setText(f"{haut:g}")
+        self.bornes[nom] = (bas, haut)
+        ancienne = self.valeurs[nom]
+        self.valeurs[nom] = min(max(ancienne, bas), haut)
+        self.appliquer_bornes(nom)
+        if self.valeurs[nom] != ancienne:
+            self.changes.emit()
 
     def basculer_animation(self, nom, actif):
         (self.animes.add if actif else self.animes.discard)(nom)
-        self.lignes[nom][3].setText("❚❚" if actif else "▶")
+        self.lignes[nom]["lecture"].setText("❚❚" if actif else "▶")
         if self.animes and not self.minuteur.isActive():
             self.minuteur.start()
         elif not self.animes:
@@ -296,7 +404,7 @@ class Curseurs(QtWidgets.QWidget):
 
     def animer(self):
         for nom in list(self.animes):
-            curseur = self.lignes[nom][1]
+            curseur = self.lignes[nom]["curseur"]
             v = curseur.value() + self.sens[nom] * 8
             if v >= curseur.maximum() or v <= curseur.minimum():
                 self.sens[nom] *= -1
@@ -305,12 +413,13 @@ class Curseurs(QtWidgets.QWidget):
     def valeurs_actuelles(self):
         return {nom: self.valeurs[nom] for nom in self.lignes}
 
+    def etat_bornes(self):
+        return {nom: list(b) for nom, b in self.bornes.items()}
 
-def zone_defilante(largeur=410):
+
+def zone_defilante():
     """Panneau de droite avec défilement : renvoie (cadre, disposition verticale du contenu)."""
-    panneau = QtWidgets.QFrame()
-    panneau.setObjectName("panneau")
-    panneau.setFixedWidth(largeur)
+    panneau = PanneauLateral()
     externe = QtWidgets.QVBoxLayout(panneau)
     externe.setContentsMargins(2, 2, 2, 2)
     defilement = QtWidgets.QScrollArea()
