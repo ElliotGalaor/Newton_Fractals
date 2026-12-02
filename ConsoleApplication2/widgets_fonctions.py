@@ -106,9 +106,16 @@ class LigneFonction(QtWidgets.QWidget):
         self.bouton_couleur.setStyleSheet(f"background: {self.couleur}; border: 2px solid {BORDURE}; "
                                           f"border-radius: 11px; padding: 0;")
 
+    def couleurs_prises(self):
+        """Couleurs des autres lignes (remplacé par la liste qui contient la ligne)."""
+        return set()
+
     def couleur_suivante(self):
         i = COULEURS_COURBES.index(self.couleur) if self.couleur in COULEURS_COURBES else -1
-        self.couleur = COULEURS_COURBES[(i + 1) % len(COULEURS_COURBES)]
+        suivantes = COULEURS_COURBES[i + 1:] + COULEURS_COURBES[:i + 1]
+        prises = self.couleurs_prises()
+        # la couleur suivante qui n'est pas déjà utilisée (s'il en reste une)
+        self.couleur = next((c for c in suivantes if c not in prises), suivantes[0])
         self.appliquer_couleur()
         self.modifiee.emit()
 
@@ -123,6 +130,16 @@ class LigneFonction(QtWidgets.QWidget):
             self.erreur.setText("" if vide else str(e))
             self.erreur.setVisible(not vide)
             self.champ.setStyleSheet("" if vide else f"border: 1px solid {ERREUR};")
+
+    def signaler_doublon(self, nom):
+        """Affiche (ou retire) l'erreur « nom déjà utilisé » ; nom None : pas de doublon."""
+        if nom:
+            self.erreur.setText(f"le nom {nom} est déjà utilisé par une autre fonction : choisissez-en un autre")
+            self.erreur.show()
+            self.champ.setStyleSheet(f"border: 1px solid {ERREUR};")
+        elif self.expression is not None and self.erreur.isVisible():
+            self.erreur.hide()
+            self.champ.setStyleSheet("")
 
     def texte_change(self, _):
         self.lire()
@@ -168,6 +185,7 @@ class ListeFonctions(QtWidgets.QWidget):
             couleur = next((c for c in COULEURS_COURBES if c not in utilisees),
                            COULEURS_COURBES[len(self.lignes) % len(COULEURS_COURBES)])
         ligne = LigneFonction(texte, couleur, visible, self.variables, self.equations)
+        ligne.couleurs_prises = lambda ligne=ligne: {autre.couleur for autre in self.lignes if autre is not ligne}
         ligne.modifiee.connect(self.changee.emit)
         ligne.supprimee.connect(self.supprimer)
         self.lignes.append(ligne)
@@ -203,10 +221,16 @@ class ListeFonctions(QtWidgets.QWidget):
         (les équations, comme x² + y² = 4, n'ont pas de nom : leur nom affiché est None)"""
         pris = {ligne.expression.nom for ligne in self.lignes if ligne.expression and ligne.expression.nom}
         libres = [n for n in NOMS_AUTO if n not in pris] + list(string.ascii_uppercase)
-        resultat = []
+        resultat, vus = [], set()
         for ligne in self.lignes:
             if ligne.expression is None:
                 continue
+            nom_donne = ligne.expression.nom
+            ligne.signaler_doublon(nom_donne if nom_donne in vus else None)
+            if nom_donne in vus:   # deux fonctions « f » : la seconde est signalée et ignorée
+                continue
+            if nom_donne:
+                vus.add(nom_donne)
             nom = None if ligne.expression.implicite else (ligne.expression.nom or libres.pop(0))
             resultat.append((ligne.expression, ligne.couleur, ligne.case.isChecked(), nom))
         return resultat

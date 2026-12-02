@@ -131,6 +131,11 @@ def _renommer_variables(corps, declarees, variables, nom):
     return arbre, parametres
 
 
+def _abreger(mot, longueur=20):
+    """Mot cité dans un message d'erreur, raccourci (un mot très long élargirait le panneau)."""
+    return mot if len(mot) <= longueur else mot[:longueur - 1] + "…"
+
+
 def _jetons(texte):
     jetons, pos = [], 0
     while pos < len(texte):
@@ -150,7 +155,7 @@ def _jetons(texte):
             # Découpe une suite de lettres en noms connus (sin, pi…) et en lettres seules (x, a…)
             seulement_lettres = re.sub(r"\d", "", lettres)
             if len(seulement_lettres) >= 3 and not any(n in lettres for n in _NOMS if len(n) >= 2):
-                raise ValueError(f"nom inconnu : {lettres} (fonctions : sin, cos, tan, exp, ln, "
+                raise ValueError(f"nom inconnu : {_abreger(lettres)} (fonctions : sin, cos, tan, exp, ln, "
                                  f"log, sqrt, abs… ; pour un produit, séparez les lettres : a b c)")
             i = 0
             lettres_minuscules = lettres
@@ -227,7 +232,7 @@ def _verifier(noeud, variables, parametres):
         if len(nom) == 1:
             parametres.add(nom)
             return
-        raise ValueError(f"nom inconnu : {nom}")
+        raise ValueError(f"nom inconnu : {_abreger(nom)}")
     if isinstance(noeud, ast.UnaryOp) and isinstance(noeud.op, (ast.USub, ast.UAdd)):
         return _verifier(noeud.operand, variables, parametres)
     if isinstance(noeud, ast.BinOp) and isinstance(noeud.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow)):

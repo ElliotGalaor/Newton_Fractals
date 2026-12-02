@@ -196,3 +196,9 @@ def test_poles_ne_sont_pas_des_courbes(texte, zeros):
     s = ex.segments_implicites(ex.lire(texte, ("x",), equations=True), -6, 6, -4, 4, 480, 320, {})
     trouves = np.unique(np.round(s[..., 0], 1))
     np.testing.assert_allclose(trouves, np.round(zeros, 1))
+
+
+def test_nom_inconnu_tres_long_abrege():
+    with pytest.raises(ValueError) as erreur:
+        ex.lire("a" * 300, ("x",))
+    assert len(str(erreur.value)) < 160

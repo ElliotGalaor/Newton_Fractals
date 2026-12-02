@@ -33,6 +33,7 @@ def lisible(v, resolution):
     return "0" if float(texte) == 0 else texte
 FONCTIONS_DEPART = [{"texte": "f(x) = sin(x)"}, {"texte": "g(x) = x^2/4 - 2"}, {"texte": "h(x) = a exp(-x^2)"}]
 VUE_STANDARD = (-10.0, 10.0, -6.0, 6.0)
+LONGUEUR_LEGENDE = 40   # caractères au plus par entrée de légende
 
 
 def vue_valide(vue):
@@ -177,8 +178,11 @@ class VueGraphe2D(QtWidgets.QWidget):
             self.vb.addItem(courbe, ignoreBounds=True)
             # (élément jamais tracé : il ne sert qu'à dessiner l'échantillon de la légende)
             libelle = expression.corps if expression.implicite else f"{nom}(x) = {expression.corps}"
+            if len(libelle) > LONGUEUR_LEGENDE:   # (une formule très longue recouvrirait le graphe)
+                libelle = libelle[:LONGUEUR_LEGENDE - 1] + "…"
             self.legende.addItem(pg.PlotDataItem(pen=pg.mkPen(couleur, width=2.5)), libelle)
             self.courbes.append((courbe, expression, nom, couleur))
+        self.legende.setVisible(bool(self.courbes))
         self.redessiner()
 
     def vue_changee(self, *_):

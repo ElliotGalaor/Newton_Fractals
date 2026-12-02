@@ -183,3 +183,28 @@ def test_enregistrer_utilise_le_fichier_demande(tmp_path):
                        capture_output=True, text=True, stdin=subprocess.DEVNULL,
                        env=dict(os.environ, NEWTON_FRACTALS_RELANCE="1"), timeout=120)
     assert r.returncode != 0 and "introuvable" in r.stderr
+
+
+def test_graphes_2d_couleurs_noms_et_legende(fenetre, application):
+    fenetre.ouvrir("graphe2d")
+    vue = fenetre.vues["graphe2d"]
+    vue.liste.vider()
+    premiere = vue.liste.ajouter("f(x) = x")
+    seconde = vue.liste.ajouter("f(x) = x^2")          # même nom : signalé et ignoré
+    application.processEvents()
+    assert premiere.couleur != seconde.couleur
+    premiere.couleur_suivante()                          # ne prend pas la couleur de l'autre ligne
+    assert premiere.couleur != seconde.couleur
+    vue.fonctions_changees()
+    assert len(vue.courbes) == 1 and "déjà utilisé" in seconde.erreur.text()
+    seconde.champ.setText("g(x) = x^2")
+    vue.fonctions_changees()
+    assert len(vue.courbes) == 2 and not seconde.erreur.isVisible()
+    vue.liste.vider()
+    vue.liste.ajouter("x + " * 30 + "1")
+    vue.fonctions_changees()
+    libelle = vue.legende.items[0][1].text
+    assert len(libelle) <= 40 and libelle.endswith("…")
+    vue.liste.vider()
+    vue.fonctions_changees()
+    assert not vue.legende.isVisible()
