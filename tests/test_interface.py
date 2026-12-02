@@ -244,3 +244,23 @@ def test_surfaces_3d_apercu_rapide(fenetre, tmp_path):
     assert not os.path.exists(v3.FICHIER_ETAT)
     vue.pleine_resolution()
     assert "300 × 300" in vue.label_infos.text() and os.path.exists(v3.FICHIER_ETAT)
+
+
+def test_arreter_un_calcul(fenetre, application):
+    """Un calcul long peut être interrompu ; le bouton redevient « Calculer »."""
+    import sys
+    import time
+
+    fenetre.ouvrir("mandelbrot")
+    vue = fenetre.vues["mandelbrot"]
+    vue.executable = sys.executable
+    vue.prefixe_args = ["-c", "import time; time.sleep(60)"]   # faux moteur, très lent
+    vue.calculer()
+    assert vue.calcul_actif() and vue.bouton_calcul.text() == vue.TEXTE_ARRETER
+    vue.calculer_ou_arreter()
+    debut = time.time()
+    while vue.calcul_actif() and time.time() - debut < 10:
+        application.processEvents()
+    application.processEvents()
+    assert not vue.calcul_actif()
+    assert vue.bouton_calcul.text() == vue.TEXTE_CALCULER and "arrêté" in vue.label_statut.text()

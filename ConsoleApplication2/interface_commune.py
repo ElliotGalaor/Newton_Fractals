@@ -375,7 +375,7 @@ class VueFractale(QtWidgets.QWidget):
         v.addSpacing(6)
         self.bouton_calcul = QtWidgets.QPushButton("Calculer")
         self.bouton_calcul.setObjectName("principal")
-        self.bouton_calcul.clicked.connect(self.calculer)
+        self.bouton_calcul.clicked.connect(self.calculer_ou_arreter)
         v.addWidget(self.bouton_calcul)
 
         self.label_statut = QtWidgets.QLabel("")
@@ -430,6 +430,27 @@ class VueFractale(QtWidgets.QWidget):
         self.statut("Valeurs par défaut remises : appuyez sur Entrée ou cliquez sur Calculer.")
 
     # -- Calcul ----------------------------------------------------------------
+    TEXTE_CALCULER, TEXTE_ARRETER = "Calculer", "Arrêter le calcul"
+
+    def calcul_actif(self):
+        return self.processus.state() != QtCore.QProcess.ProcessState.NotRunning
+
+    def calculer_ou_arreter(self):
+        if self.calcul_actif():
+            self.arreter()
+        else:
+            self.calculer()
+
+    def arreter(self):
+        """Interrompt le calcul en cours (et oublie celui qui attendait son tour)."""
+        self.en_attente = None
+        if self.calcul_actif():
+            self.arret_demande = True
+            self.processus.kill()
+
+    def bouton_pret(self):
+        self.bouton_calcul.setText(self.TEXTE_CALCULER)
+
     def calculer(self):
         if not self.executable:
             self.statut(nc.message_moteur_introuvable(), ERREUR)
@@ -446,12 +467,19 @@ class VueFractale(QtWidgets.QWidget):
             self.en_attente = p   # sera lancé dès la fin du calcul en cours (la dernière demande gagne)
             return
         self.calcul_en_cours = p
+        self.arret_demande = False
         self.debut = time.perf_counter()
-        self.statut("Calcul en cours…", ACCENT)
+        self.statut("Calcul en cours…   (« Arrêter le calcul » pour l'interrompre)", ACCENT)
+        self.bouton_calcul.setText(self.TEXTE_ARRETER)
         self.processus.start(self.executable, self.prefixe_args + self.arguments(p))
 
     def calcul_termine(self, code, etat):
         p, self.calcul_en_cours = self.calcul_en_cours, None
+        self.bouton_pret()
+        if getattr(self, "arret_demande", False):
+            self.arret_demande = False
+            self.statut("Calcul arrêté.")
+            return
         if etat != QtCore.QProcess.ExitStatus.NormalExit or code != 0:
             sortie = bytes(self.processus.readAllStandardError()).decode(errors="replace").strip()
             premiere = sortie.splitlines()[0] if sortie else f"code {code}"
@@ -479,6 +507,7 @@ class VueFractale(QtWidgets.QWidget):
         # (si le programme démarre puis échoue, c'est calcul_termine qui s'en occupe)
         if erreur == QtCore.QProcess.ProcessError.FailedToStart:
             self.calcul_en_cours = self.en_attente = None
+            self.bouton_pret()
             self.statut(nc.message_moteur_bloque(self.executable), ERREUR)
 
     def vue_changee_a_la_main(self, *_):

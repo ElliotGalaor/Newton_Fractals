@@ -187,6 +187,14 @@ class FenetrePrincipale(QtWidgets.QMainWindow):
         aide.addAction(a_propos)
         self.aller_accueil()
 
+    def closeEvent(self, evenement):
+        # Un calcul en cours ne doit pas continuer en arrière-plan après la fermeture
+        for vue in self.vues.values():
+            if hasattr(vue, "arreter"):
+                vue.arreter()
+                vue.processus.waitForFinished(2000)
+        super().closeEvent(evenement)
+
     def ouvrir_manuel(self):
         chemin = chemin_manuel()
         if chemin:
