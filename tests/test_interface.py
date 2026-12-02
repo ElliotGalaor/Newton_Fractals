@@ -208,3 +208,39 @@ def test_graphes_2d_couleurs_noms_et_legende(fenetre, application):
     vue.liste.vider()
     vue.fonctions_changees()
     assert not vue.legende.isVisible()
+
+
+def test_surfaces_3d_vides_expliquees(fenetre, application):
+    import vue_surfaces3d as v3
+
+    if v3.ERREUR_OPENGL is not None:
+        pytest.skip("OpenGL indisponible")
+    vue = v3.VueSurfaces3D(fenetre)
+    vue.liste.vider()
+    for texte in ("x^2 + y^2 + z^2 = -1", "x = x", "z = ln(0 x)", "z = 100 x"):
+        vue.liste.ajouter(texte)
+    vue.redessiner()
+    message = vue.label_statut.text()
+    assert "aucun point" in message and "toujours vraie" in message and "nulle part" in message
+    assert "1 surface(s)" in vue.label_infos.text() and "coupé à ±5" in vue.label_infos.text()
+    vue.liste.vider()
+    vue.redessiner()
+    assert not vue.label_statut.text()
+
+
+def test_surfaces_3d_apercu_rapide(fenetre, tmp_path):
+    """Pendant une animation, les surfaces sont calculées en aperçu et l'état n'est pas réécrit."""
+    import vue_surfaces3d as v3
+
+    if v3.ERREUR_OPENGL is not None:
+        pytest.skip("OpenGL indisponible")
+    vue = v3.VueSurfaces3D(fenetre)
+    vue.domaine["resolution"] = 300
+    vue.apercu_rapide = True
+    if os.path.exists(v3.FICHIER_ETAT):
+        os.remove(v3.FICHIER_ETAT)
+    vue.redessiner()
+    assert f"{v3.RESOLUTION_APERCU_SURFACES} × {v3.RESOLUTION_APERCU_SURFACES}" in vue.label_infos.text()
+    assert not os.path.exists(v3.FICHIER_ETAT)
+    vue.pleine_resolution()
+    assert "300 × 300" in vue.label_infos.text() and os.path.exists(v3.FICHIER_ETAT)
