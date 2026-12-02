@@ -199,7 +199,7 @@ class VueSurfaces3D(QtWidgets.QWidget):
         v.addSpacing(10)
         self.titre_parametres = etiquette("PARAMÈTRES", "section")
         v.addWidget(self.titre_parametres)
-        self.curseurs = Curseurs(etat.get("parametres"))
+        self.curseurs = Curseurs(etat.get("parametres"), etat.get("bornes_parametres"))
         self.curseurs.changes.connect(self.parametres_changes)
         v.addWidget(self.curseurs)
 
@@ -467,5 +467,6 @@ class VueSurfaces3D(QtWidgets.QWidget):
 
     def sauvegarder(self):
         sauver_etat(FICHIER_ETAT, dict(self.domaine, fonctions=self.liste.etat(), parametres=self.curseurs.valeurs,
+                                       bornes_parametres=self.curseurs.etat_bornes(),
                                        couleur_hauteur=self.case_hauteur.isChecked(),
                                        fil_de_fer=self.case_fil.isChecked(), axes=self.case_axes.isChecked()))

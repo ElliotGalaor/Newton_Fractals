@@ -128,7 +128,7 @@ class VueGraphe2D(QtWidgets.QWidget):
         v.addSpacing(10)
         self.titre_parametres = etiquette("PARAMÈTRES", "section")
         v.addWidget(self.titre_parametres)
-        self.curseurs = Curseurs(etat.get("parametres"))
+        self.curseurs = Curseurs(etat.get("parametres"), etat.get("bornes_parametres"))
         self.curseurs.changes.connect(self.redessiner)
         v.addWidget(self.curseurs)
 
@@ -322,5 +322,6 @@ class VueGraphe2D(QtWidgets.QWidget):
     def sauvegarder(self):
         (x0, x1), (y0, y1) = self.vb.viewRange()
         sauver_etat(FICHIER_ETAT, {"fonctions": self.liste.etat(), "parametres": self.curseurs.valeurs,
+                                   "bornes_parametres": self.curseurs.etat_bornes(),
                                    "vue": [x0, x1, y0, y1], "orthonorme": self.case_orthonorme.isChecked(),
                                    "grille": self.case_grille.isChecked()})

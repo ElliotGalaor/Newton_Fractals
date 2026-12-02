@@ -264,3 +264,26 @@ def test_arreter_un_calcul(fenetre, application):
     application.processEvents()
     assert not vue.calcul_actif()
     assert vue.bouton_calcul.text() == vue.TEXTE_CALCULER and "arrêté" in vue.label_statut.text()
+
+
+def test_curseurs_valeur_et_bornes(application):
+    from widgets_fonctions import Curseurs
+
+    curseurs = Curseurs({"a": 25.0, "b": 1.0}, {"b": [0, 2]})
+    curseurs.mettre_a_jour(["a", "b"])
+    assert curseurs.bornes["a"] == (-10, 25.0) and curseurs.valeurs["a"] == 25.0   # valeur hors −10…10 gardée
+    lignes = curseurs.lignes["b"]
+    lignes["case"].setValue(1.5)                     # saisie directe
+    assert curseurs.valeurs["b"] == 1.5 and lignes["curseur"].value() == 750
+    lignes["min"].setText("-100")
+    lignes["max"].setText("100")
+    curseurs.bornes_saisies("b")
+    assert curseurs.bornes["b"] == (-100, 100) and curseurs.valeurs["b"] == 1.5
+    lignes["max"].setText("-200")                    # bornes incohérentes : refusées
+    curseurs.bornes_saisies("b")
+    assert curseurs.bornes["b"] == (-100, 100)
+    lignes["lecture"].setChecked(True)
+    assert curseurs.minuteur.isActive()
+    curseurs.mettre_a_jour(["a"])                    # le paramètre animé disparaît
+    assert not curseurs.minuteur.isActive()
+    assert curseurs.etat_bornes()["b"] == [-100, 100]
