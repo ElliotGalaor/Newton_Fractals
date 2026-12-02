@@ -173,11 +173,13 @@ def test_enregistrer_utilise_le_fichier_demande(tmp_path):
     image = tmp_path / "mini.png"
     script = os.path.join(os.path.dirname(__file__), "..", "ConsoleApplication2", "NewtonFractalsDrawing.py")
     r = subprocess.run([sys.executable, script, "--enregistrer", str(image), "--fichier", str(grille)],
-                       capture_output=True, text=True, env=dict(os.environ, NEWTON_FRACTALS_RELANCE="1"), timeout=120)
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                       env=dict(os.environ, NEWTON_FRACTALS_RELANCE="1"), timeout=120)
     assert r.returncode == 0, r.stderr
     from PySide6 import QtGui
     lue = QtGui.QImage(str(image))
     assert (lue.width(), lue.height()) == (4, 3)
     r = subprocess.run([sys.executable, script, "--enregistrer", str(image), "--fichier", str(tmp_path / "absent.txt")],
-                       capture_output=True, text=True, env=dict(os.environ, NEWTON_FRACTALS_RELANCE="1"), timeout=120)
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                       env=dict(os.environ, NEWTON_FRACTALS_RELANCE="1"), timeout=120)
     assert r.returncode != 0 and "introuvable" in r.stderr
