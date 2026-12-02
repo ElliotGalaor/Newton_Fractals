@@ -8,7 +8,7 @@ import string
 from PySide6 import QtCore, QtGui, QtWidgets
 
 import expressions as ex
-from interface_commune import BORDURE, ERREUR, etiquette
+from interface_commune import BORDURE, ERREUR, PanneauLateral, etiquette
 
 COULEURS_COURBES = ["#4cc9f0", "#f72585", "#ffd166", "#06d6a0", "#9d7dff", "#ff8c42",
                     "#ef476f", "#118ab2", "#caffbf", "#ffadad"]
@@ -306,11 +306,9 @@ class Curseurs(QtWidgets.QWidget):
         return {nom: self.valeurs[nom] for nom in self.lignes}
 
 
-def zone_defilante(largeur=410):
+def zone_defilante():
     """Panneau de droite avec défilement : renvoie (cadre, disposition verticale du contenu)."""
-    panneau = QtWidgets.QFrame()
-    panneau.setObjectName("panneau")
-    panneau.setFixedWidth(largeur)
+    panneau = PanneauLateral()
     externe = QtWidgets.QVBoxLayout(panneau)
     externe.setContentsMargins(2, 2, 2, 2)
     defilement = QtWidgets.QScrollArea()

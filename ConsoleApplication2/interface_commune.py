@@ -119,7 +119,25 @@ class AxeReel(pg.AxisItem):
 def etiquette(texte, nom):
     w = QtWidgets.QLabel(texte)
     w.setObjectName(nom)
+    if nom in ("ligne1", "infos"):
+        w.setWordWrap(True)   # (sinon un long sous-titre impose sa largeur à toute la fenêtre)
     return w
+
+
+class PanneauLateral(QtWidgets.QFrame):
+    """Panneau de droite des pages : 410 px de large quand la place le permet,
+    jusqu'à 320 px sur un petit écran (au lieu d'une largeur fixe)."""
+    LARGEUR, LARGEUR_MIN = 410, 320
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("panneau")
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(self.LARGEUR_MIN)
+        self.setMaximumWidth(self.LARGEUR)
+
+    def sizeHint(self):
+        return QtCore.QSize(self.LARGEUR, super().sizeHint().height())
 
 
 class VueFractale(QtWidgets.QWidget):
@@ -317,12 +335,10 @@ class VueFractale(QtWidgets.QWidget):
         return grille
 
     def construire_panneau(self):
-        panneau = QtWidgets.QFrame()
-        panneau.setObjectName("panneau")
-        panneau.setFixedWidth(410)
+        panneau = PanneauLateral()
         externe = QtWidgets.QVBoxLayout(panneau)
         externe.setContentsMargins(2, 2, 2, 2)
-        defilement = QtWidgets.QScrollArea()     # au cas où l'écran serait trop petit
+        defilement = self.defilement_panneau = QtWidgets.QScrollArea()   # au cas où l'écran serait trop petit
         defilement.setWidgetResizable(True)
         defilement.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         contenu = QtWidgets.QWidget()
@@ -374,6 +390,9 @@ class VueFractale(QtWidgets.QWidget):
     def statut(self, texte, couleur=TEXTE_DOUX):
         self.label_statut.setText(texte)
         self.label_statut.setStyleSheet(f"color: {couleur};")
+        if texte and hasattr(self, "defilement_panneau"):
+            # (sur un petit écran, le message serait sinon sous le bas du panneau)
+            QtCore.QTimer.singleShot(0, lambda: self.defilement_panneau.ensureWidgetVisible(self.label_statut))
 
     def remplir(self, valeurs):
         for cle, texte in nc.textes_champs(valeurs).items():
