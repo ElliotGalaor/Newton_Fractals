@@ -33,7 +33,9 @@ import shutil
 import subprocess
 import sys
 
-if not os.environ.get("NEWTON_FRACTALS_RELANCE") and not getattr(sys, "frozen", False):   # (une seule fois)
+_SANS_FENETRE = {"-h", "--help", "--version", "--enregistrer"}
+if not os.environ.get("NEWTON_FRACTALS_RELANCE") and not getattr(sys, "frozen", False) \
+        and not _SANS_FENETRE & {a.split("=")[0] for a in sys.argv[1:]}:   # (une seule fois, et si une fenêtre s'ouvre)
     print("Ouverture de l'interface...", flush=True)   # (le chargement de Qt peut prendre quelques secondes)
 
 import numpy as np
@@ -239,7 +241,7 @@ class FenetrePrincipale(QtWidgets.QMainWindow):
         vue = self.vues[nom]
         self.pile.setCurrentWidget(vue)
         self.setWindowTitle(f"{vue.NOM} — {TITRE}")
-        self.statusBar().showMessage("Survole l'image pour voir les coordonnées et la valeur calculée.")
+        self.statusBar().showMessage(getattr(vue, "MESSAGE_STATUT", ""))
 
     def reinitialiser_apres_erreur(self, nom, erreur):
         """La page n'a pas pu être créée : propose d'effacer ses réglages sauvegardés."""
@@ -264,12 +266,55 @@ class FenetrePrincipale(QtWidgets.QMainWindow):
     def aller_accueil(self):
         self.pile.setCurrentWidget(self.accueil)
         self.setWindowTitle(TITRE)
-        self.statusBar().showMessage("Choisis une visualisation.")
+        self.statusBar().showMessage("Choisissez une visualisation.")
 
 
 # --- Lancement ----------------------------------------------------------------
+def sans_console():
+    """Exe installé (sans console) : rien de ce qui est écrit sur la sortie n'est visible."""
+    return sys.stdout is None or sys.stderr is None
+
+
+def afficher(texte, erreur=False):
+    """Message en ligne de commande : dans la console, ou dans une boîte de dialogue pour l'exe installé."""
+    if not sans_console():
+        print(texte, file=sys.stderr if erreur else sys.stdout)
+        return
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)   # noqa: F841
+    boite = QtWidgets.QMessageBox.critical if erreur else QtWidgets.QMessageBox.information
+    boite(None, NOM_LOGICIEL, texte)
+
+
+# Messages d'argparse (en anglais) → français
+_TRADUCTIONS = [("usage: ", "utilisation : "), ("options:", "options :"),
+                ("show this help message and exit", "affiche cette aide et quitte"),
+                ("show program's version number and exit", "affiche la version et quitte"),
+                ("invalid choice", "choix invalide"), ("choose from", "valeurs possibles :"),
+                ("expected one argument", "une valeur attendue"), ("expected 4 arguments", "4 valeurs attendues"),
+                ("unrecognized arguments", "options inconnues"), ("invalid float value", "nombre invalide"),
+                ("invalid int value", "nombre entier invalide"), ("argument ", "option ")]
+
+
+def _traduire(texte):
+    for anglais, francais in _TRADUCTIONS:
+        texte = texte.replace(anglais, francais)
+    return texte
+
+
+class Analyseur(argparse.ArgumentParser):
+    """Ligne de commande en français, lisible aussi depuis l'exe installé (sans console)."""
+
+    def _print_message(self, message, file=None):
+        if message:
+            afficher(_traduire(message).rstrip(), erreur=file is sys.stderr)
+
+    def error(self, message):
+        afficher(_traduire(f"{self.format_usage()}erreur : {message}").rstrip(), erreur=True)
+        sys.exit(2)
+
+
 def lire_arguments():
-    p = argparse.ArgumentParser(description=TITRE)
+    p = Analyseur(description=TITRE)
     p.add_argument("--vue", choices=("accueil", "newton", "mandelbrot", "graphe2d", "surfaces3d"), default=None,
                    help="page ouverte au lancement (par défaut : l'accueil)")
     p.add_argument("--fichier", default=nc.FICHIER_RESULTATS, help="résultat de Newton à afficher (results.txt ou .bin)")
@@ -334,17 +379,21 @@ def main():
 
     if args.enregistrer:
         # Le fichier demandé (--fichier) d'abord ; à défaut, le dernier calcul de l'interface
+        def echec(texte):
+            afficher(texte, erreur=True)
+            sys.exit(1)
+
         if os.path.isfile(args.fichier):
             indices = nc.lire_fichier_resultat(args.fichier)
         elif args.fichier != nc.FICHIER_RESULTATS:
-            sys.exit(f"Fichier introuvable : {args.fichier}")
+            echec(f"Fichier introuvable : {args.fichier}")
         else:
             indices = nc.preparer(args)[1]
         if indices is None:
-            sys.exit(f"Aucun résultat à enregistrer : {args.fichier} est absent ou illisible")
+            echec(f"Aucun résultat à enregistrer : {args.fichier} est absent ou illisible")
         if not sauver_png_rgb(nc.table_couleurs()[np.clip(indices, 0, 255)], args.enregistrer):
-            sys.exit(f"Enregistrement impossible : {args.enregistrer}")
-        print(f"Image enregistree : {args.enregistrer}")
+            echec(f"Enregistrement impossible : {args.enregistrer}")
+        afficher(f"Image enregistrée : {args.enregistrer}")
         return
 
     app.setStyleSheet(STYLE)

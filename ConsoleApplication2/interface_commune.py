@@ -130,6 +130,8 @@ class VueFractale(QtWidgets.QWidget):
     les textes (entete, legende_html, texte_survol) et les valeurs par défaut."""
 
     NOM = ""
+    MESSAGE_STATUT = ("Survolez l'image pour voir les coordonnées et la valeur calculée   ·   "
+                      "molette : zoom   ·   glisser : déplacer   ·   H : revenir à l'image calculée")
     FICHIER_BINAIRE = ""
     FICHIER_PARAMETRES = ""
     CHAMPS = nc.CHAMPS_FENETRE
@@ -173,7 +175,7 @@ class VueFractale(QtWidgets.QWidget):
             self.afficher_resultat(donnees, self.p)
             self.statut("Résultat précédent chargé.")
         elif not self.executable:
-            self.statut("Programme C++ introuvable : compile-le (make) ou passe --exe au script.", ERREUR)
+            self.statut(nc.message_moteur_introuvable(), ERREUR)
 
     def showEvent(self, evenement):
         super().showEvent(evenement)
@@ -406,12 +408,12 @@ class VueFractale(QtWidgets.QWidget):
     def valeurs_defaut(self):
         self.remplir(self.DEFAUTS)
         self.valeurs_defaut_specifiques()
-        self.statut("Valeurs par défaut remises : appuie sur Entrée ou clique sur Calculer.")
+        self.statut("Valeurs par défaut remises : appuyez sur Entrée ou cliquez sur Calculer.")
 
     # -- Calcul ----------------------------------------------------------------
     def calculer(self):
         if not self.executable:
-            self.statut("Programme C++ introuvable : compile-le (make) ou passe --exe au script.", ERREUR)
+            self.statut(nc.message_moteur_introuvable(), ERREUR)
             return
         try:
             p = self.lire_champs()
@@ -458,7 +460,7 @@ class VueFractale(QtWidgets.QWidget):
         # (si le programme démarre puis échoue, c'est calcul_termine qui s'en occupe)
         if erreur == QtCore.QProcess.ProcessError.FailedToStart:
             self.calcul_en_cours = self.en_attente = None
-            self.statut(f"Impossible de lancer le programme C++ :\n{self.processus.errorString()}", ERREUR)
+            self.statut(nc.message_moteur_bloque(self.executable), ERREUR)
 
     def vue_changee_a_la_main(self, *_):
         if self.case_auto.isChecked() and self.donnees is not None:
@@ -484,7 +486,7 @@ class VueFractale(QtWidgets.QWidget):
     def recalculer_vue(self, auto=False):
         """Recalcule en pleine résolution la zone affichée (après un zoom ou un déplacement)."""
         if self.donnees is None:
-            self.statut("Lance d'abord un calcul.")
+            self.statut("Lancez d'abord un calcul.")
             return
         x0, x1, y0, y1 = self.bornes_vue()
         if nc.ecart_trop_petit(x0, x1) or nc.ecart_trop_petit(y0, y1):

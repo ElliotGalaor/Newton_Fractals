@@ -63,7 +63,7 @@ class VueNewton(VueFractale):
             except ValueError as e:
                 if self.champs["polynome"].text().strip():
                     self.boutons_mode[self.mode].setChecked(True)   # on reste dans le mode actuel
-                    self.statut(f"{e}\n(corrige le champ avant de changer de mode)", ERREUR)
+                    self.statut(f"{e}\n(corrigez le champ avant de changer de mode)", ERREUR)
                     return
                 texte = ""
         self.mode = mode
@@ -81,7 +81,7 @@ class VueNewton(VueFractale):
             n = (n + 1) % len(liste)
         self.num_exemple[self.mode] = n
         self.champs["polynome"].setText(liste[n])
-        self.statut("Exemple choisi : appuie sur Entrée ou clique sur Calculer.")
+        self.statut("Exemple choisi : appuyez sur Entrée ou cliquez sur Calculer.")
 
     def valeurs_defaut_specifiques(self):
         self.changer_mode("polynome", texte=nc.DEFAUTS["polynome"])

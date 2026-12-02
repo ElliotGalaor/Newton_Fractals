@@ -98,7 +98,7 @@ def test_equations_refusees_sans_l_option():
 @pytest.mark.parametrize("texte, message", [
     ("x = = 2", "un seul signe"),
     ("x^2 + y^2 =", "il manque un membre"),
-    ("x + y", "écris-la avec ="),
+    ("x + y", "écrivez-la avec ="),
 ])
 def test_erreurs_d_equations(texte, message):
     with pytest.raises(ValueError, match=message):

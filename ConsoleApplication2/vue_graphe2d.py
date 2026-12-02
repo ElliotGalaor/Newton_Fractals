@@ -48,6 +48,7 @@ def vue_valide(vue):
 
 class VueGraphe2D(QtWidgets.QWidget):
     NOM = "Graphes 2D"
+    MESSAGE_STATUT = "Survolez le graphe pour voir les coordonnées   ·   molette : zoom   ·   glisser : déplacer"
 
     def __init__(self, principale):
         super().__init__()
@@ -73,7 +74,7 @@ class VueGraphe2D(QtWidgets.QWidget):
         gauche = QtWidgets.QVBoxLayout()
         gauche.setSpacing(4)
         gauche.addLayout(barre_titre(self.NOM, self.principale))
-        gauche.addWidget(etiquette("Courbes y = f(x) et équations en x et y   ·   écris-les à droite, elles s'affichent à la frappe",
+        gauche.addWidget(etiquette("Courbes y = f(x) et équations en x et y   ·   écrivez-les à droite, elles s'affichent pendant la frappe",
                                    "ligne1"))
         self.label_infos = etiquette("", "infos")
         gauche.addWidget(self.label_infos)

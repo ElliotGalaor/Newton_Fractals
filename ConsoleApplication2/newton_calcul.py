@@ -445,6 +445,20 @@ def trouver_executable(chemin=None):
     return max(trouves, key=os.path.getmtime) if trouves else None
 
 
+def message_moteur_introuvable():
+    if INSTALLE:
+        return "Moteur de calcul introuvable (moteur\\moteur.exe) : réinstallez le logiciel."
+    return ("Moteur de calcul introuvable : compilez-le (g++ ou Visual Studio, voir le README) "
+            "ou indiquez-le avec --exe.")
+
+
+def message_moteur_bloque(executable):
+    """Le moteur existe mais n'a pas pu démarrer (fichier bloqué, antivirus, DLL manquante…)."""
+    conseil = ("réinstallez le logiciel, et vérifiez qu'un antivirus ne l'a pas mis en quarantaine."
+               if INSTALLE else "vérifiez que ses DLL (MinGW, OpenMP) sont accessibles.")
+    return f"Le moteur de calcul n'a pas pu démarrer ({executable}) :\n{conseil}"
+
+
 def environnement_calcul():
     """Ajoute au PATH le dossier des DLL de MinGW (OpenMP), si on le trouve."""
     env = dict(os.environ)

@@ -22,13 +22,13 @@ GROUPES = [
     ]),
     ("FONCTIONS RÉELLES", [
         ("graphe2d", "Graphes 2D",
-         "Trace des fonctions y = f(x) comme dans GeoGebra : écris une formule, la courbe "
-         "s'affiche à la frappe et reste nette quel que soit le zoom.",
+         "Trace des fonctions y = f(x) et des équations comme x² + y² = 4, à la façon de GeoGebra : la courbe "
+         "s'affiche pendant la frappe et reste nette quel que soit le zoom.",
          ["Plusieurs fonctions, couleurs, légende", "Paramètres animés par curseurs"],
          "Ctrl+3"),
         ("surfaces3d", "Surfaces 3D",
-         "Représente des surfaces z = f(x, y) dans l'espace, éclairées et colorées, à faire "
-         "tourner et zoomer à la souris.",
+         "Représente des surfaces z = f(x, y) et des équations en x, y, z (sphère, tore…), "
+         "éclairées et colorées, à faire tourner et zoomer à la souris.",
          ["Plusieurs surfaces, fil de fer, hauteur", "Paramètres animés par curseurs"],
          "Ctrl+4"),
     ]),
@@ -199,7 +199,7 @@ class PageAccueil(QtWidgets.QWidget):
         titre.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         v.addWidget(titre)
         accroche = etiquette("Fractales à explorer en zoomant sans fin, fonctions à tracer dans le plan "
-                             "et dans l'espace. Choisis une visualisation :", "accroche")
+                             "et dans l'espace. Choisissez une visualisation :", "accroche")
         accroche.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         accroche.setWordWrap(True)
         v.addWidget(accroche)

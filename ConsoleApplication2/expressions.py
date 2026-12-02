@@ -123,7 +123,7 @@ def _renommer_variables(corps, declarees, variables, nom):
     arbre, parametres = _analyser(corps, tuple(declarees))
     for v in variables:
         if v in parametres and v not in declarees:
-            raise ValueError(f"{v} ne peut pas être un paramètre ici : écris {nom}({attendu}) = …")
+            raise ValueError(f"{v} ne peut pas être un paramètre ici : écrivez {nom}({attendu}) = …")
     correspondance = dict(zip(declarees, variables, strict=True))
     for noeud in ast.walk(arbre):
         if isinstance(noeud, ast.Name) and noeud.id in correspondance:
@@ -151,7 +151,7 @@ def _jetons(texte):
             seulement_lettres = re.sub(r"\d", "", lettres)
             if len(seulement_lettres) >= 3 and not any(n in lettres for n in _NOMS if len(n) >= 2):
                 raise ValueError(f"nom inconnu : {lettres} (fonctions : sin, cos, tan, exp, ln, "
-                                 f"log, sqrt, abs… ; pour un produit, sépare les lettres : a b c)")
+                                 f"log, sqrt, abs… ; pour un produit, séparez les lettres : a b c)")
             i = 0
             lettres_minuscules = lettres
             while i < len(lettres):
@@ -176,7 +176,7 @@ def _analyser(texte, variables, equations=False):
         return _analyser_sans_garde(texte, variables, equations)
     except (RecursionError, MemoryError):
         # (une formule très imbriquée dépasse la pile de l'analyseur de Python)
-        raise ValueError("formule trop complexe : simplifie-la ou découpe-la en plusieurs lignes") from None
+        raise ValueError("formule trop complexe : simplifiez-la ou découpez-la en plusieurs lignes") from None
 
 
 def _analyser_sans_garde(texte, variables, equations):
@@ -204,9 +204,9 @@ def _analyser_sans_garde(texte, variables, equations):
         _verifier(arbre, variables, parametres)
     except ValueError as e:
         if equations and str(e).startswith("y n'est pas"):
-            raise ValueError("y est permis dans une équation : écris-la avec =, ex. x² + y² = 4") from None
+            raise ValueError("y est permis dans une équation : écrivez-la avec =, ex. x² + y² = 4") from None
         if equations and str(e).startswith("z n'est pas"):
-            raise ValueError("z est permis dans une équation : écris-la avec =, ex. x² + y² + z² = 9") from None
+            raise ValueError("z est permis dans une équation : écrivez-la avec =, ex. x² + y² + z² = 9") from None
         raise
     return arbre, sorted(parametres)
 

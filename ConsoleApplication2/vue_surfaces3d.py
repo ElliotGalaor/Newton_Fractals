@@ -112,6 +112,7 @@ def sommets_sur_un_pole(expression, parametres, sommets, grille, F, bornes):
 
 class VueSurfaces3D(QtWidgets.QWidget):
     NOM = "Surfaces 3D"
+    MESSAGE_STATUT = "Glisser : tourner   ·   molette : zoom   ·   clic-molette ou Ctrl + glisser : déplacer"
 
     def __init__(self, principale):
         super().__init__()
@@ -148,20 +149,25 @@ class VueSurfaces3D(QtWidgets.QWidget):
         gauche = QtWidgets.QVBoxLayout()
         gauche.setSpacing(4)
         gauche.addLayout(barre_titre(self.NOM, self.principale))
-        gauche.addWidget(etiquette("Surfaces z = f(x, y)   ·   glisser : tourner   ·   molette : zoom   ·   "
-                                   "clic-molette (ou Ctrl+glisser) : déplacer", "ligne1"))
+        gauche.addWidget(etiquette("Surfaces z = f(x, y) et équations en x, y, z (sphère, tore…)", "ligne1"))
         self.label_infos = etiquette("", "infos")
         gauche.addWidget(self.label_infos)
         gauche.addSpacing(4)
         if gl is None:
-            # Commande pour le Python réellement utilisé (pas forcément celui que « python » désigne)
-            if "msys64" in sys.executable.lower():
-                commande = "pacman -S mingw-w64-ucrt-x86_64-python-pyopengl"
+            if nc.INSTALLE:
+                texte = ("L'affichage 3D (OpenGL) n'a pas pu être chargé :\n"
+                         f"{ERREUR_OPENGL}\n\nRéinstallez le logiciel ; si le problème persiste, "
+                         "mettez à jour le pilote de votre carte graphique.")
             else:
-                commande = f'& "{sys.executable}" -m pip install PyOpenGL'
-            message = etiquette("La 3D a besoin de PyOpenGL, qui n'a pas pu être chargé :\n"
-                                f"{ERREUR_OPENGL}\n\nInstalle-le pour ce Python, puis relance :\n"
-                                f"    {commande}", "accroche")
+                # Commande pour le Python réellement utilisé (pas forcément celui que « python » désigne)
+                if "msys64" in sys.executable.lower():
+                    commande = "pacman -S mingw-w64-ucrt-x86_64-python-pyopengl"
+                else:
+                    commande = f'& "{sys.executable}" -m pip install PyOpenGL'
+                texte = ("La 3D a besoin de PyOpenGL, qui n'a pas pu être chargé :\n"
+                         f"{ERREUR_OPENGL}\n\nInstallez-le pour ce Python, puis relancez :\n"
+                         f"    {commande}")
+            message = etiquette(texte, "accroche")
             message.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
             message.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
             gauche.addWidget(message, 1)
