@@ -156,3 +156,9 @@ def test_coefficient_infini_refuse(texte, message):
 def test_ecriture_decimale_quand_elle_est_courte(v, attendu):
     assert nc.nombre_sci(v) == attendu
     assert float(nc.nombre_sci(v)) == v
+
+
+@pytest.mark.parametrize("texte, coefs", [("z²-1", [1, 0, -1]), ("z^2 + 1,5", [1, 0, 1.5]),
+                                          ("2,5z³ − z", [2.5, 0, -1, 0])])
+def test_polynome_ecritures_courantes(texte, coefs):
+    np.testing.assert_allclose(nc.lire_polynome(texte)[0], coefs)

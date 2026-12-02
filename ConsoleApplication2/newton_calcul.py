@@ -14,6 +14,8 @@ import sys
 
 import numpy as np
 
+import expressions as ex
+
 # --- Emplacements -------------------------------------------------------------
 # DOSSIER : le code (et results.txt écrit par main.exe lancé seul, en développement).
 # INSTALLE : application empaquetée (PyInstaller) et installée, par ex. dans Program Files.
@@ -136,7 +138,7 @@ def _evaluer(noeud):
 
 def _vers_polynome(texte, contexte="Polynôme"):
     """Expression → objet Polynomial de numpy (lève ValueError avec un message clair)."""
-    s = texte.strip()
+    s = ex.normaliser(texte).strip()   # (z², 1,5, ×, −…)
     if not s:
         raise ValueError(f"{contexte} : rien n'est écrit")
     jetons, pos = [], 0

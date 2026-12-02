@@ -30,7 +30,17 @@ _NOMS = sorted(list(FONCTIONS) + list(CONSTANTES), key=len, reverse=True)
 _JETON = re.compile(r"\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)"   # nombre
                     r"|([A-Za-z][A-Za-z0-9]*)"                                        # lettres
                     r"|(\*\*|[-+*/^(),]))")                                           # opérateur
-_REMPLACEMENTS = {"π": "pi", "²": "^2", "³": "^3", "×": "*", "·": "*", "−": "-", "÷": "/"}
+_REMPLACEMENTS = {"π": "pi", "×": "*", "·": "*", "−": "-", "÷": "/"}
+_EXPOSANTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+
+
+def normaliser(texte):
+    """Écritures courantes ramenées à la syntaxe reconnue : x² ou z¹⁰ → ^2, ^10 ; π, ×, −, ÷ ;
+    virgule décimale entre deux chiffres (1,5 → 1.5)."""
+    for a, b in _REMPLACEMENTS.items():
+        texte = texte.replace(a, b)
+    texte = re.sub(r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+", lambda m: "^" + m.group().translate(_EXPOSANTS), texte)
+    return re.sub(r"(?<=\d),(?=\d)", ".", texte)
 # « f(x) = » ou « y = » (plan), « f(x, y) = » ou « z = » (espace) : définition d'une fonction
 _PREFIXES = {lettre: re.compile(r"^\s*(?:([A-Za-z]\w*)\s*\(([A-Za-z\s,]*)\)|(" + lettre + r"))\s*=\s*")
              for lettre in "yz"}
@@ -61,6 +71,8 @@ class Expression:
         lettre = "y" if dans_le_plan else "z"
         self.nom, corps, declarees = _separer_prefixe(texte, lettre)
         self.corps = " ".join(corps.split())
+        if declarees is not None and "=" in corps:   # « y = x = 2 »
+            raise ValueError("un seul signe = par ligne (ex. y = x² ou x² + y² = 4)")
         self.implicite = "=" in corps
         if equations and not self.implicite and declarees == [lettre] and _contient_nom(corps, lettre):
             # « y = sin(x y) » : y figure des deux côtés, c'est une équation (comme dans GeoGebra)
@@ -97,9 +109,7 @@ def _separer_prefixe(texte, lettre="y"):
     """« f(x) = … » ou « y = … » (lettre « z » dans l'espace) → (nom ou None, reste, variables déclarées).
     Les variables déclarées sont [lettre] pour « y = … », la liste entre parenthèses pour « f(t) = … »,
     None s'il n'y a pas de préfixe."""
-    t = texte
-    for a, b in _REMPLACEMENTS.items():
-        t = t.replace(a, b)
+    t = normaliser(texte)
     m = _PREFIXES[lettre].match(t)
     if not m or m.group(1) in FONCTIONS:   # « sin(x) = cos(y) » est une équation, pas une définition
         return None, t, None
@@ -118,7 +128,8 @@ def _contient_nom(texte, nom):
 def _renommer_variables(corps, declarees, variables, nom):
     """« f(t) = t² » : la variable déclarée t est renommée x (x et y dans l'espace)."""
     attendu = ", ".join(variables)
-    if len(declarees) != len(variables) or len(set(declarees)) != len(declarees)             or any(len(v) != 1 or v in CONSTANTES for v in declarees):
+    if len(declarees) != len(variables) or len(set(declarees)) != len(declarees) \
+            or any(len(v) != 1 or v in CONSTANTES for v in declarees):
         raise ValueError(f"la fonction doit dépendre de {attendu} : {nom}({attendu}) = …")
     arbre, parametres = _analyser(corps, tuple(declarees))
     for v in variables:
@@ -153,6 +164,8 @@ def _jetons(texte):
             jetons.append(("op", "**" if operateur == "^" else operateur))
         else:
             # Découpe une suite de lettres en noms connus (sin, pi…) et en lettres seules (x, a…)
+            if lettres != lettres.lower() and lettres.lower() in _NOMS:   # « PI », « Sin »
+                raise ValueError(f"écrivez {lettres.lower()} en minuscules (et non {lettres})")
             seulement_lettres = re.sub(r"\d", "", lettres)
             if len(seulement_lettres) >= 3 and not any(n in lettres for n in _NOMS if len(n) >= 2):
                 raise ValueError(f"nom inconnu : {_abreger(lettres)} (fonctions : sin, cos, tan, exp, ln, "
@@ -168,12 +181,35 @@ def _jetons(texte):
                         jetons.append(("nom", lettres[i]))
                     i += 1
                 else:
+                    if nom in FONCTIONS and lettres[i + len(nom):i + len(nom) + 1].isdigit():
+                        raise ValueError(f"fonction inconnue : {_abreger(lettres)} (fonctions : sin, cos, tan, "
+                                         f"exp, ln, log, log2, sqrt, abs…)")   # ex. atan2
                     jetons.append(("fonction" if nom in FONCTIONS else "nom", nom))
                     i += len(nom)
     return jetons
 
 
 LONGUEUR_MAX = 500   # caractères par formule
+
+
+def _puissances_de_fonctions(jetons):
+    """« sin^2(x) » (écriture des manuels) → « sin(x)^2 » : l'exposant passe après l'argument."""
+    jetons = list(jetons)
+    k = 0
+    while k < len(jetons) - 3:
+        if jetons[k][0] == "fonction" and jetons[k + 1] == ("op", "**") and jetons[k + 2][0] == "nombre" \
+                and jetons[k + 3][1] == "(":
+            profondeur, fin = 0, None
+            for j in range(k + 3, len(jetons)):
+                profondeur += {"(": 1, ")": -1}.get(jetons[j][1], 0)
+                if profondeur == 0:
+                    fin = j
+                    break
+            if fin is not None:
+                exposant = jetons[k + 1:k + 3]
+                jetons = jetons[:k + 1] + jetons[k + 3:fin + 1] + exposant + jetons[fin + 1:]
+        k += 1
+    return jetons
 
 
 def _analyser(texte, variables, equations=False):
@@ -189,7 +225,11 @@ def _analyser_sans_garde(texte, variables, equations):
         raise ValueError("rien n'est écrit")
     if len(texte) > LONGUEUR_MAX:
         raise ValueError(f"formule trop longue ({LONGUEUR_MAX} caractères au maximum)")
-    jetons = _jetons(texte)
+    jetons = _puissances_de_fonctions(_jetons(texte))
+    for k in range(1, len(jetons)):
+        if jetons[k - 1][0] == jetons[k][0] == "nombre":   # « 3.5.2 », « 1 000 »
+            raise ValueError(f"deux nombres à la suite : « {jetons[k - 1][1]} {jetons[k][1]} » "
+                             "(un seul point décimal, pas d'espace dans un nombre)")
     morceaux = []
     for k, (genre, v) in enumerate(jetons):
         precedent = jetons[k - 1] if k else None

@@ -202,3 +202,17 @@ def test_nom_inconnu_tres_long_abrege():
     with pytest.raises(ValueError) as erreur:
         ex.lire("a" * 300, ("x",))
     assert len(str(erreur.value)) < 160
+
+
+@pytest.mark.parametrize("texte, attendu", [("1,5x", 1.5 * X), ("sin^2(x)", np.sin(X) ** 2),
+                                            ("cos^2(2x + 1)", np.cos(2 * X + 1) ** 2), ("x¹⁰", X ** 10)])
+def test_saisies_tolerees(texte, attendu):
+    np.testing.assert_allclose(valeurs(texte), attendu)
+
+
+@pytest.mark.parametrize("texte, message", [("atan2(x)", "fonction inconnue"), ("3.5.2 x", "deux nombres"),
+                                            ("1 000", "deux nombres"), ("PI x", "minuscules"),
+                                            ("y = x = 2", "un seul signe =")])
+def test_saisies_ambigues_signalees(texte, message):
+    with pytest.raises(ValueError, match=message):
+        ex.lire(texte, ("x",), equations=True)
