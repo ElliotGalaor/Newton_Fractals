@@ -1,13 +1,19 @@
 # Spécification PyInstaller : NewtonFractals.exe (dossier dist/NewtonFractals, sans console)
 #
-# Usage (depuis la racine du dépôt) :
+# Utilisée par packaging/construire.py, qui ajoute ensuite le moteur C++ (moteur/moteur.exe et
+# ses DLL) et le manuel. Seule, depuis la racine du dépôt, elle produit l'interface sans moteur :
 #   python -m PyInstaller --noconfirm packaging/NewtonFractals.spec
-# Le moteur C++ (moteur/moteur.exe et ses DLL) est copié ensuite dans dist/NewtonFractals/moteur
-# par packaging/construire.ps1.
 import os
+import sys
 
 RACINE = os.path.dirname(os.path.abspath(SPECPATH))
 SOURCES = os.path.join(RACINE, "ConsoleApplication2")
+
+# Ressource « Détails » de l'exe, toujours régénérée depuis VERSION (jamais périmée)
+sys.path.insert(0, SPECPATH)
+import construire  # noqa: E402
+
+construire.ecrire_infos_version(construire.version())
 
 # Modules importés dynamiquement par les vues (pyqtgraph.opengl dans la page 3D)
 CACHES = ["vue_newton", "vue_mandelbrot", "vue_graphe2d", "vue_surfaces3d",
@@ -28,13 +34,19 @@ a = Analysis(
     noarchive=False,
 )
 
-# Bibliothèques entraînées par des greffons Qt inutilisés (QML, PDF, réseau sécurisé)
-# et traductions de Qt autres que le français et l'anglais
+# Fichiers inutiles : bibliothèques entraînées par des greffons Qt inutilisés (QML, PDF, réseau
+# sécurisé) et ces greffons eux-mêmes, DLL GLUT de PyOpenGL (l'application dessine avec Qt),
+# traductions de Qt autres que le français et l'anglais
+NOMS_INUTILES = ("qt6quick", "qt6qml", "qt6pdf", "qt6virtualkeyboard", "libcrypto", "libssl",
+                 "qpdf.dll", "msvcr90", "msvcr100", "_ssl.", "_hashlib.")
+DOSSIERS_INUTILES = ("opengl/dlls/", "/platforminputcontexts/", "/tls/")
+
+
 def inutile(chemin):
     nom = os.path.basename(chemin).lower()
-    if nom.startswith(("qt6quick", "qt6qml", "qt6pdf", "qt6virtualkeyboard", "libcrypto", "libssl")):
-        return True
     dossiers = chemin.replace("\\", "/").lower()
+    if nom.startswith(NOMS_INUTILES) or any(d in dossiers for d in DOSSIERS_INUTILES):
+        return True
     return "/translations/" in dossiers and not nom.endswith(("_fr.qm", "_en.qm"))
 
 
@@ -49,7 +61,7 @@ exe = EXE(
     name="NewtonFractals",
     console=False,
     icon=os.path.join(RACINE, "packaging", "icone.ico"),
-    version=os.path.join(RACINE, "build", "version_info.txt"),   # écrit par construire.py
+    version=os.path.join(RACINE, "build", "version_info.txt"),   # écrit plus haut
     upx=False,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="NewtonFractals", upx=False)
