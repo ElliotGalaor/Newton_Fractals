@@ -36,6 +36,16 @@ def fenetre(application, tmp_path, monkeypatch):
     monkeypatch.setattr(nc, "FICHIER_PARAMETRES", str(tmp_path / "parametres.json"))
     monkeypatch.setattr(vue_graphe2d, "FICHIER_ETAT", str(tmp_path / "graphes2d.json"))
     monkeypatch.setattr(vue_surfaces3d, "FICHIER_ETAT", str(tmp_path / "surfaces3d.json"))
+    import mandelbrot_calcul as mc
+    import vue_mandelbrot
+    import vue_newton
+
+    for module, prefixe in ((nc, ""), (mc, "mandelbrot_")):
+        monkeypatch.setattr(module, "FICHIER_BINAIRE", str(tmp_path / f"results_{prefixe}test.bin"))
+    monkeypatch.setattr(mc, "FICHIER_PARAMETRES", str(tmp_path / "parametres_mandelbrot.json"))
+    for classe, module in ((vue_newton.VueNewton, nc), (vue_mandelbrot.VueMandelbrot, mc)):
+        monkeypatch.setattr(classe, "FICHIER_BINAIRE", module.FICHIER_BINAIRE)
+        monkeypatch.setattr(classe, "FICHIER_PARAMETRES", module.FICHIER_PARAMETRES)
     import NewtonFractalsDrawing as entree
 
     application.setStyleSheet(entree.STYLE)
