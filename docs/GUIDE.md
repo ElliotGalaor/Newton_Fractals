@@ -30,8 +30,11 @@ syntax, command-line engine and output formats. For an overview, see the
 
 - Mouse-wheel zoom and drag to pan, with automatic full-resolution recomputation of the
   visible area once you stop moving; the computation runs in the background.
-- **Deep zoom** down to about 10⁻¹³ of the coordinate magnitude (the limit of `double`
-  precision), with bounds shown in scientific notation.
+- **Deep zoom** down to about 10⁻¹² of the coordinate magnitude (the limit of `double`
+  precision), with bounds written in decimal (`-2`, `0.5`) or, when that would be too long,
+  in scientific notation (`1.25e-10`).
+- A long computation can be interrupted: while it runs, *Calculer* becomes
+  *Arrêter le calcul*.
 - Value under the mouse in the status bar, PNG export at the computed resolution,
   last parameters and result remembered between sessions.
 
@@ -66,9 +69,10 @@ syntax, command-line engine and output formats. For an overview, see the
 - Curves resampled on every zoom or pan, so they stay sharp; vertical asymptotes
   (`tan(x)`, `1/x`) are cut cleanly.
 - Any letter other than `x` (`a`, `b`, `k`…) becomes a **parameter** with its own slider,
-  which can be **animated** (▶).
-- Axes through the origin, grid, orthonormal frame, "fit to curves", coordinates and
-  function values under the mouse, with a dot following the nearest curve.
+  which can be **animated** (▶); its value can also be typed, and the slider bounds
+  (−10…10 by default) changed with the **±** button.
+- Axes through the origin, optional grid and orthonormal frame, "fit to curves",
+  coordinates and function values under the mouse, with a dot following the nearest curve.
 
 **3D surfaces**
 
@@ -82,7 +86,8 @@ syntax, command-line engine and output formats. For an overview, see the
   as a fast preview (56³ grid, ~10 frames per second) and recomputed at full resolution
   when it stops.
 - Adjustable domain, resolution (points per side) and z clipping; holes in the domain of
-  definition (e.g. `sqrt(4 - x² - y²)`) are left transparent.
+  definition (e.g. `sqrt(4 - x² - y²)`) are left empty. When a surface has nothing to show
+  (no point in the domain, an equation that is always true…), the panel says why.
 
 Functions, parameters and display settings of the 2D and 3D pages are remembered
 between sessions.
@@ -138,6 +143,16 @@ python NewtonFractalsDrawing.py --vue graphe2d     # open a page directly: accue
 python NewtonFractalsDrawing.py --help
 ```
 
+| Option | Description |
+|---|---|
+| `--vue PAGE` | page opened at start-up: `accueil` (default), `newton`, `mandelbrot`, `graphe2d`, `surfaces3d` |
+| `--exe PROGRAM` | C++ engine to use (otherwise found automatically) |
+| `--fichier FILE` | Newton result to show (`results.txt` or `.bin`), as written by the engine |
+| `--bornes MIN_X MAX_X MIN_Y MAX_Y`, `--eps`, `--iterations`, `--polynome` | parameters of `--fichier` (passed by `main.exe` when it opens the interface) |
+| `--enregistrer IMAGE.png` | save the Newton image of `--fichier` as PNG, without opening a window |
+| `--auto-test REPORT.json` | open every page, run a Newton and a Mandelbrot computation, check the 2D curves and that the 3D modules load (the 3D page itself is not displayed), write a JSON report, exit with code 0 if all is well |
+| `--version`, `--help` | version / help (in a dialog box for the installed `NewtonFractals.exe`, which has no console) |
+
 | Control | Action |
 |---|---|
 | `Ctrl+0` | Home page |
@@ -174,6 +189,8 @@ Buttons: *Recalculer la vue affichée* (recompute the visible area), *Pixels car
 | `3z^4 + (1-i)z` | complex coefficients |
 | `z^2/2 + 1` | division by a number |
 
+The polynomial may also use `z²`-style exponents and a decimal comma (`z^2 + 1,5`).
+
 In **roots mode**, separate roots with `;` (then a comma may be used as decimal
 separator, e.g. `0,5 ; 1+i`) or with `,` (`1, -1, 2i`). Each root may be a small
 expression such as `(1+i)/2` or `1/3`. Switching between the two modes converts the
@@ -189,14 +206,21 @@ Type one function per line in the *Fonctions* / *Surfaces* panel; it is drawn as
 | `x^2 + y^2 = 4`, `y^2 = x^3 - x`, `sin(x) = cos(y)`, `x = 2` | 2D: an equation in `x` and `y` — any `=` that does not simply define `y` or `f(x)` |
 | `sin(x) cos(y)`, `z = x^2 - y^2`, `g(x, y) = …` | 3D: a function of `x` and `y` |
 | `x^2 + y^2 + z^2 = 9`, `x^2 + y^2 = 4`, `y = x^2` | 3D: an equation in `x`, `y` and `z` — any `=` that does not simply define `z` or `f(x, y)` |
-| `x^2`, `x**2`, `x²` | powers |
+| `x^2`, `x**2`, `x²`, `x¹⁰` | powers |
+| `1,5x` or `1.5x` | decimal comma or point |
+| `sin^2(x)` | the same as `sin(x)^2` |
+| `f(t) = t^2` | any variable name may be declared; it is used as `x` (`x` and `y` in 3D) |
+| `y = sin(x y)` | `y` on both sides: drawn as an equation |
 | `2x`, `x sin(x)`, `(x-1)(x+1)`, `2pi x` | implicit multiplication |
-| `a sin(b x)` | any other single letter is a parameter with a slider (default 1, range −10…10) |
+| `a sin(b x)` | any other single letter is a parameter with a slider (default 1, range −10…10, adjustable) |
 | `pi` or `π`, `e` | constants |
 
-Functions: `sin cos tan asin acos atan sinh cosh tanh exp ln log` (base 10) `log2 sqrt
-cbrt abs floor ceil round sign`. Values outside the domain of definition (`ln(-1)`,
-`1/0`…) are simply not drawn.
+Functions: `sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh exp ln log`
+(base 10) `log10 log2 sqrt cbrt abs floor ceil round sign`; French and alternative names are
+accepted too: `arcsin arccos arctan racine sgn`. Values outside the domain of definition
+(`ln(-1)`, `1/0`…) are simply not drawn; poles and vertical asymptotes are never joined by a
+line. Ambiguous input is reported instead of being guessed: `3.5.2` or `1 000` (two numbers
+in a row), `PI` or `Sin` (names are lower case), `y = x = 2` (one `=` per line).
 
 ### Command-line engine
 
